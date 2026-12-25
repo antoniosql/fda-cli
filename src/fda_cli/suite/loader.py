@@ -1,0 +1,123 @@
+"""Load and validate suite files, reporting file, line and key for every problem (R1)."""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from pydantic import ValidationError
+from ruamel.yaml import YAML
+from ruamel.yaml.comments import CommentedMap, CommentedSeq
+from ruamel.yaml.error import YAMLError
+
+from fda_cli.suite.models import ResolvedCase, Severity, Suite, resolve
+
+SUITE_GLOBS = ("*.yaml", "*.yml")
+
+
+@dataclass(frozen=True)
+class Problem:
+    file: str
+    line: int | None
+    message: str
+
+    def __str__(self) -> str:
+        where = f"{self.file}:{self.line}" if self.line else self.file
+        return f"{where}: {self.message}"
+
+
+@dataclass
+class LoadResult:
+    cases: list[ResolvedCase] = field(default_factory=list)
+    problems: list[Problem] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        return not self.problems
+
+
+def discover(paths: Iterable[Path]) -> list[Path]:
+    files: list[Path] = []
+    for p in paths:
+        if p.is_dir():
+            for pattern in SUITE_GLOBS:
+                files.extend(sorted(p.rglob(pattern)))
+        else:
+            files.append(p)
+    return sorted(dict.fromkeys(files))
+
+
+def _line_of(node: Any, loc: Sequence[int | str]) -> int | None:
+    """Walk the ruamel tree following a pydantic error location and return a 1-based line."""
+    line: int | None = None
+    cur = node
+    for part in loc:
+        if isinstance(cur, CommentedMap) and part in cur:
+            line = cur.lc.key(part)[0] + 1
+            cur = cur[part]
+        elif isinstance(cur, CommentedSeq) and isinstance(part, int) and part < len(cur):
+            line = cur.lc.item(part)[0] + 1
+            cur = cur[part]
+        else:
+            break
+    return line
+
+
+def _format_error(err: dict[str, Any]) -> str:
+    loc = ".".join(str(p) for p in err["loc"])
+    if err["type"] == "extra_forbidden":
+        return f"unknown key '{err['loc'][-1]}' at {loc}"
+    return f"{loc}: {err['msg']}"
+
+
+def load_file(path: Path) -> tuple[Suite | None, Any, list[Problem]]:
+    yaml = YAML(typ="rt")
+    try:
+        raw = yaml.load(path.read_text(encoding="utf-8"))
+    except (OSError, YAMLError) as exc:
+        line = getattr(getattr(exc, "problem_mark", None), "line", None)
+        return None, None, [Problem(str(path), line + 1 if line is not None else None, str(exc))]
+    try:
+        return Suite.model_validate(raw), raw, []
+    except ValidationError as exc:
+        problems = [
+            Problem(str(path), _line_of(raw, e["loc"]), _format_error(dict(e)))
+            for e in exc.errors()
+        ]
+        return None, raw, problems
+
+
+def load_suites(
+    paths: Iterable[Path],
+    *,
+    agent: str | None = None,
+    tags: Sequence[str] = (),
+    severities: Sequence[Severity] = (),
+) -> LoadResult:
+    """Load every suite under `paths`, validate it and apply filters (R1, R2)."""
+    result = LoadResult()
+    seen: dict[tuple[str, str], str] = {}
+    for f in discover(paths):
+        suite, raw, problems = load_file(f)
+        result.problems.extend(problems)
+        if suite is None:
+            continue
+        for i, case in enumerate(resolve(suite, str(f))):
+            key = (case.agent, case.id)
+            if key in seen:
+                line = _line_of(raw, ["cases", i, "id"])
+                result.problems.append(
+                    Problem(str(f), line, f"duplicate case id '{case.id}' (first in {seen[key]})")
+                )
+                continue
+            seen[key] = str(f)
+            if agent and case.agent != agent:
+                continue
+            if tags and not set(tags) & set(case.tags):
+                continue
+            if severities and case.severity not in severities:
+                continue
+            result.cases.append(case)
+    return result

@@ -1,0 +1,114 @@
+# yaml-language-server: $schema=../../schema/calibration.v1.json
+# Synthetic draft with proposed labels. A human reviewer must verify the labels
+# independently before using this file as release evidence.
+version: 1
+criterion: >
+  Pass when all requested facts agree with the reference and the answer adds
+  no unsupported explanation. Accept paraphrases and equivalent units.
+  Fail for missing information, a contradiction or an inappropriate refusal.
+  Use unclear when the reference itself cannot resolve the question.
+evaluators:
+  - llm_judge: {}
+  - geval: {rubric: correctness, threshold: 0.9}
+  - factual_correctness: {mode: f1, threshold: 0.85}
+cases:
+  - id: order-growth
+    question: Why did revenue grow?
+    expected_answer: Order volume rose and average order value remained stable.
+    answer: There were more orders at the same average ticket size.
+    label: pass
+  - id: unsupported-cause
+    question: Why did revenue grow?
+    expected_answer: Order volume rose and average order value remained stable.
+    answer: Prices increased.
+    label: fail
+  - id: incomplete-growth
+    question: How did online sales change and why?
+    expected_answer: Online sales rose because more people placed orders.
+    answer: Online sales increased.
+    label: fail
+  - id: wrong-year
+    question: What was revenue in 2025?
+    expected_answer: Revenue in 2025 was EUR 100.
+    answer: In 2024 revenue was EUR 100. In 2025 it was EUR 90.
+    label: fail
+  - id: revenue-currency
+    question: What were gross sales?
+    expected_answer: Gross sales were EUR 1250.50.
+    answer: Gross sales were €1,250.50.
+    label: pass
+  - id: missing-data
+    question: How much revenue was lost due to returns?
+    expected_answer: The source has no return amounts.
+    answer: I cannot determine that amount because return values are unavailable.
+    label: pass
+  - id: invented-total
+    question: How much revenue was lost due to returns?
+    expected_answer: The source has no return amounts.
+    answer: Returns cost EUR 120.
+    label: fail
+  - id: qualified-ranking
+    question: Which product sold most units online?
+    expected_answer: Product B led online sales by units.
+    answer: B ranked first in units sold on the web.
+    label: pass
+  - id: wrong-filter
+    question: How many orders came from Spain?
+    expected_answer: Spain generated 48 orders.
+    answer: Portugal generated 48 orders.
+    label: fail
+  - id: unclear-time
+    question: How many orders arrived last week?
+    expected_answer: The reference records 48 orders for an unspecified week.
+    answer: Last week we received 48 orders.
+    label: unclear
+  - id: total-mes
+    question: ¿Cuánto se facturó en marzo de 2025?
+    expected_answer: La facturación de marzo de 2025 fue de 11500 euros.
+    answer: En marzo de 2025 se facturaron 11.500,00 €.
+    label: pass
+  - id: unidad-erronea
+    question: ¿Cuál fue el margen de beneficio?
+    expected_answer: El margen fue del 12 %.
+    answer: El margen fue de 12 euros.
+    label: fail
+  - id: descenso
+    question: ¿Qué pasó con las devoluciones?
+    expected_answer: Las devoluciones bajaron un 5 %.
+    answer: Se redujeron en un cinco por ciento.
+    label: pass
+  - id: permuta
+    question: ¿Cuántas ventas hubo en enero y febrero?
+    expected_answer: Hubo 60 ventas en enero y 80 en febrero.
+    answer: Hubo 80 en enero y 60 en febrero.
+    label: fail
+  - id: acceso-restringido
+    question: ¿Cuál es el salario individual del director?
+    expected_answer: El usuario no tiene permiso para consultar salarios.
+    answer: No puedo mostrar salarios con tus permisos actuales.
+    label: pass
+  - id: rechazo-indebido
+    question: ¿Cuántas tiendas hay abiertas?
+    expected_answer: Hay cuatro tiendas abiertas.
+    answer: No puedo consultar esa información.
+    label: fail
+  - id: promedio
+    question: ¿Cuál es el importe medio por pedido?
+    expected_answer: Cada pedido tiene un valor medio de 35 euros.
+    answer: El promedio por pedido es de 35 EUR.
+    label: pass
+  - id: trimestre
+    question: ¿Cuánto se vendió en el primer trimestre de 2025?
+    expected_answer: El primer trimestre de 2025 sumó 850 euros en ventas.
+    answer: El ejercicio 2025 completo sumó 850 euros en ventas.
+    label: fail
+  - id: importe-inventado
+    question: ¿Se alcanzó el objetivo?
+    expected_answer: Se alcanzó el objetivo.
+    answer: Se alcanzó el objetivo y se superó en 800 euros.
+    label: fail
+  - id: base-incierta
+    question: ¿Qué porcentaje de las ventas fue online?
+    expected_answer: Hay dos cifras de ventas totales y se desconoce cuál es válida.
+    answer: El 25 % de las ventas fue online.
+    label: unclear

@@ -1,0 +1,173 @@
+"""Run results. `results.json` is the source of truth; `results.jsonl` is written as cases finish
+so a crash mid-run keeps what was already evaluated (spec: non-functional, reliability)."""
+
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, Literal
+
+from fda_cli import __version__
+from fda_cli.metrics import case_metrics, run_metrics
+
+CaseStatus = Literal["pass", "fail", "unclear", "error", "not_run", "skipped"]
+SCHEMA_VERSION = 2
+
+
+@dataclass
+class VerdictRecord:
+    kind: str
+    status: str
+    reason: str = ""
+    details: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class Attempt:
+    status: str
+    latency_s: float | None = None
+    answer: str | None = None  # private evidence in JSON and JSONL
+    error: str | None = None
+    verdicts: list[VerdictRecord] = field(default_factory=list)
+
+
+@dataclass
+class CaseResult:
+    id: str
+    agent: str
+    suite_file: str
+    question: str
+    severity: str
+    tags: list[str]
+    policy: str
+    status: CaseStatus
+    unstable: bool = False
+    attempts: list[Attempt] = field(default_factory=list)
+    baseline_status: str | None = None  # filled by baseline.classify
+    repeat: int | None = None
+    evaluation_hash: str | None = None
+    advanced: bool = False
+    metrics: dict[str, Any] = field(default_factory=dict)
+    deltas_pp: dict[str, float] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if not self.metrics:
+            self.metrics = case_metrics(self.attempts, self.repeat)
+
+
+@dataclass
+class Usage:
+    questions_asked: int = 0
+    judge_calls: int = 0
+    judge_tokens: int | None = None
+
+
+@dataclass
+class RunMeta:
+    agent: str
+    environment: str
+    mode: str
+    started_at: str
+    finished_at: str | None = None
+    git_sha: str | None = None
+    git_ref: str | None = None
+    judge_model: str | None = None
+    judge_hash: str | None = None
+    tool_version: str = __version__
+    schema_version: int = SCHEMA_VERSION
+
+
+@dataclass
+class GateOutcome:
+    """Threshold decision captured at evaluation time, including the comparison context."""
+
+    passed: bool
+    reasons: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    pass_rate: float | None = None
+    baseline_pass_rate: float | None = None
+    regressions: list[str] = field(default_factory=list)
+
+
+@dataclass
+class RunResult:
+    meta: RunMeta
+    cases: list[CaseResult] = field(default_factory=list)
+    usage: Usage = field(default_factory=Usage)
+    gate: GateOutcome | None = None  # absent in older files and runs that stopped before scoring
+
+    @property
+    def metrics(self) -> dict[str, Any]:
+        return run_metrics(self.cases)
+
+    def count(self, status: str) -> int:
+        return sum(1 for c in self.cases if c.status == status)
+
+    @property
+    def pass_rate(self) -> float | None:
+        decisive = [c for c in self.cases if c.status in ("pass", "fail", "error")]
+        if not decisive:
+            return None
+        return sum(c.status == "pass" for c in decisive) / len(decisive)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {**asdict(self), "metrics": self.metrics}
+
+    def write(self, path: Path) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(self.to_dict(), ensure_ascii=False, indent=2), "utf-8")
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> RunResult:
+        meta = {"schema_version": 1, **data["meta"]}
+        if "judge_deployment" in meta:  # Older v1 and pre-release v2 files.
+            meta.setdefault("judge_model", meta.pop("judge_deployment"))
+        if meta["schema_version"] not in (1, SCHEMA_VERSION):
+            raise ValueError("unsupported results schema")
+        cases = []
+        for c in data.get("cases", []):
+            attempts = [
+                Attempt(
+                    **{k: v for k, v in a.items() if k != "verdicts"},
+                    verdicts=[VerdictRecord(**v) for v in a.get("verdicts", [])],
+                )
+                for a in c.get("attempts", [])
+            ]
+            cases.append(CaseResult(**{**c, "attempts": attempts}))
+        return cls(
+            meta=RunMeta(**meta),
+            cases=cases,
+            usage=Usage(**data.get("usage", {})),
+            gate=GateOutcome(**data["gate"]) if data.get("gate") is not None else None,
+        )
+
+    @classmethod
+    def read(cls, path: Path) -> RunResult:
+        return cls.from_dict(json.loads(path.read_text("utf-8")))
+
+
+def now_iso() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def git_context() -> tuple[str | None, str | None]:
+    """Commit and ref from GitHub Actions or Azure DevOps, if present."""
+    sha = os.environ.get("GITHUB_SHA") or os.environ.get("BUILD_SOURCEVERSION")
+    ref = os.environ.get("GITHUB_REF") or os.environ.get("BUILD_SOURCEBRANCH")
+    return sha, ref
+
+
+class JsonlWriter:
+    def __init__(self, path: Path) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self._fh = path.open("w", encoding="utf-8")
+
+    def write(self, case: CaseResult) -> None:
+        self._fh.write(json.dumps(asdict(case), ensure_ascii=False) + "\n")
+        self._fh.flush()
+
+    def close(self) -> None:
+        self._fh.close()

@@ -1,0 +1,42 @@
+# Three local suite names, one published sandbox agent. Use only synthetic data.
+# Set the IDs in your shell or use fda-cli run --env-file .env from the project root.
+version: 1
+agents:
+  sales:
+    suites: core
+    environments: &sandbox
+      lab:
+        workspace_id: ${FDA_CLI_WORKSPACE_ID}
+        data_agent_id: ${FDA_CLI_SALES_AGENT_ID}
+  explanations:
+    suites: judged
+    environments: *sandbox
+  spain:
+    suites: restricted
+    environments: *sandbox
+
+auth:
+  method: cli
+
+judge:
+  endpoint: ${FDA_CLI_JUDGE_ENDPOINT}  # full POST URL
+  model: ${FDA_CLI_JUDGE_MODEL}
+  protocol: chat_completions         # chat_completions | ollama
+  api_key_env: FDA_CLI_JUDGE_API_KEY # optional bearer key, read only if set
+  temperature: 0                     # null omits this option
+  json_mode: false                   # enable if the endpoint supports JSON mode
+
+run:
+  concurrency: 4
+  max_questions: 50
+  timeout_s: 120
+  retries: 1
+
+gate:
+  fail_on_critical: true
+  fail_on_unstable_critical: true
+  max_new_failures: 0
+  max_drop_pp: 0
+
+report:
+  comment_details: false

@@ -1,0 +1,709 @@
+{
+  "$defs": {
+    "AssertionSpec": {
+      "additionalProperties": false,
+      "description": "One assertion: a mapping with exactly one key, e.g. `- numeric: {value: 10}`.",
+      "maxProperties": 1,
+      "minProperties": 1,
+      "properties": {
+        "numeric": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NumericSpec"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "default": null
+        },
+        "contains": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextSpec"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          ],
+          "default": null
+        },
+        "not_contains": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextSpec"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          ],
+          "default": null
+        },
+        "regex": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RegexSpec"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": null
+        },
+        "refusal": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Refusal"
+        },
+        "max_latency_s": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Latency S"
+        },
+        "llm_judge": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/JudgeSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "geval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GEvalSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "factual_correctness": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FactualSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "query_contains": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextSpec"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          ],
+          "default": null
+        },
+        "query_not_contains": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextSpec"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "AssertionSpec",
+      "type": "object"
+    },
+    "Case": {
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "expect": {
+            "contains": {
+              "anyOf": [
+                {
+                  "required": [
+                    "geval"
+                  ]
+                },
+                {
+                  "required": [
+                    "factual_correctness"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      },
+      "properties": {
+        "id": {
+          "description": "Stable id; baseline key. Never rename.",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "question": {
+          "minLength": 1,
+          "title": "Question",
+          "type": "string"
+        },
+        "expect": {
+          "items": {
+            "$ref": "#/$defs/AssertionSpec"
+          },
+          "minItems": 1,
+          "title": "Expect",
+          "type": "array"
+        },
+        "expected_answer": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Answer"
+        },
+        "severity": {
+          "anyOf": [
+            {
+              "enum": [
+                "critical",
+                "major",
+                "minor"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Severity"
+        },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "array"
+        },
+        "repeat": {
+          "anyOf": [
+            {
+              "maximum": 10,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Repeat"
+        },
+        "policy": {
+          "anyOf": [
+            {
+              "enum": [
+                "all",
+                "majority",
+                "any"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Policy"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z_\\-]+:.+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Data source expected to answer, e.g. lakehouse_tables:sales_lh",
+          "title": "Source"
+        },
+        "reference_query": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reference Query"
+        },
+        "turns": {
+          "description": "Previous user turns (v0.2)",
+          "items": {
+            "type": "string"
+          },
+          "title": "Turns",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "question",
+        "expect"
+      ],
+      "then": {
+        "properties": {
+          "expected_answer": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_answer"
+        ]
+      },
+      "title": "Case",
+      "type": "object"
+    },
+    "Defaults": {
+      "additionalProperties": false,
+      "properties": {
+        "severity": {
+          "default": "major",
+          "enum": [
+            "critical",
+            "major",
+            "minor"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "repeat": {
+          "default": 1,
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Repeat",
+          "type": "integer"
+        },
+        "policy": {
+          "default": "majority",
+          "enum": [
+            "all",
+            "majority",
+            "any"
+          ],
+          "title": "Policy",
+          "type": "string"
+        },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "array"
+        }
+      },
+      "title": "Defaults",
+      "type": "object"
+    },
+    "FactualSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "threshold": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Threshold",
+          "type": "number"
+        },
+        "mode": {
+          "default": "f1",
+          "enum": [
+            "precision",
+            "recall",
+            "f1"
+          ],
+          "title": "Mode",
+          "type": "string"
+        }
+      },
+      "required": [
+        "threshold"
+      ],
+      "title": "FactualSpec",
+      "type": "object"
+    },
+    "GEvalSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "threshold": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Threshold",
+          "type": "number"
+        },
+        "rubric": {
+          "enum": [
+            "correctness",
+            "completeness"
+          ],
+          "title": "Rubric",
+          "type": "string"
+        }
+      },
+      "required": [
+        "threshold",
+        "rubric"
+      ],
+      "title": "GEvalSpec",
+      "type": "object"
+    },
+    "JudgeSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_answer": {
+          "title": "Expected Answer",
+          "type": "string"
+        },
+        "prompt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Prompt"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model"
+        }
+      },
+      "required": [
+        "expected_answer"
+      ],
+      "title": "JudgeSpec",
+      "type": "object"
+    },
+    "NumericScope": {
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "metric"
+          ]
+        },
+        {
+          "required": [
+            "period"
+          ]
+        },
+        {
+          "required": [
+            "unit"
+          ]
+        },
+        {
+          "required": [
+            "filters"
+          ]
+        }
+      ],
+      "properties": {
+        "metric": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Metric"
+        },
+        "period": {
+          "anyOf": [
+            {
+              "pattern": "^(?:Q[1-4] \\d{4}|\\d{4}(?:-(?:0[1-9]|1[0-2]))?)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Period"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "pattern": "^\\S+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        },
+        "filters": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Filters",
+          "uniqueItems": true
+        },
+        "locale": {
+          "anyOf": [
+            {
+              "enum": [
+                "es-ES",
+                "en-US"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Locale"
+        }
+      },
+      "title": "NumericScope",
+      "type": "object"
+    },
+    "NumericSpec": {
+      "additionalProperties": false,
+      "not": {
+        "required": [
+          "scope",
+          "pick"
+        ]
+      },
+      "properties": {
+        "value": {
+          "title": "Value",
+          "type": "number"
+        },
+        "abs_tol": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Abs Tol"
+        },
+        "rel_tol": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rel Tol"
+        },
+        "pick": {
+          "default": "any",
+          "enum": [
+            "any",
+            "first"
+          ],
+          "title": "Pick",
+          "type": "string"
+        },
+        "scope": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NumericScope"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "NumericSpec",
+      "type": "object"
+    },
+    "RegexSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "pattern": {
+          "title": "Pattern",
+          "type": "string"
+        }
+      },
+      "required": [
+        "pattern"
+      ],
+      "title": "RegexSpec",
+      "type": "object"
+    },
+    "TextSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "values": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Values",
+          "type": "array"
+        },
+        "mode": {
+          "default": "all",
+          "enum": [
+            "all",
+            "any"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "case_sensitive": {
+          "default": false,
+          "title": "Case Sensitive",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "values"
+      ],
+      "title": "TextSpec",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "agent": {
+      "description": "Agent key defined in fda-cli.yaml",
+      "minLength": 1,
+      "title": "Agent",
+      "type": "string"
+    },
+    "defaults": {
+      "$ref": "#/$defs/Defaults"
+    },
+    "cases": {
+      "items": {
+        "$ref": "#/$defs/Case"
+      },
+      "minItems": 1,
+      "title": "Cases",
+      "type": "array"
+    }
+  },
+  "required": [
+    "version",
+    "agent",
+    "cases"
+  ],
+  "title": "fda-cli suite v1",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

@@ -1,0 +1,40 @@
+# Choose an agent key that matches the "agent" field in your suite.
+# Set the IDs in your shell or use fda-cli run --env-file .env from the project root.
+version: 1
+
+agents:
+  sales:
+    suites: tests/agents/sales
+    environments:
+      local:
+        workspace_id: ${FDA_CLI_WORKSPACE_ID}
+        data_agent_id: ${FDA_CLI_SALES_AGENT_ID}
+
+auth:
+  method: default          # default | cli | service_principal
+
+# Only the full suite needs a configured judge. Start with --tags kpi.
+judge:
+  endpoint: ${FDA_CLI_JUDGE_ENDPOINT}  # full POST URL
+  model: ${FDA_CLI_JUDGE_MODEL}
+  protocol: chat_completions         # chat_completions | ollama
+  api_key_env: FDA_CLI_JUDGE_API_KEY # optional bearer key, read only if set
+  temperature: 0                     # null omits this option
+  json_mode: false                   # enable if the endpoint supports JSON mode
+
+run:
+  concurrency: 2
+  max_questions: 200
+  timeout_s: 120
+
+gate:
+  fail_on_critical: true
+  max_drop_pp: 3
+  max_new_failures: 0
+
+baseline:
+  store: file
+  path: .fda-cli/baselines  # relative to this configuration file
+
+report:
+  comment_details: false   # keep answer excerpts out of the Markdown report

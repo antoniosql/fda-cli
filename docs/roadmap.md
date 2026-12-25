@@ -1,0 +1,78 @@
+# Roadmap
+
+The first milestone is a reliable evaluation from a terminal. Each later milestone extends
+what a team can learn about its agent. The [specification](specification.md) defines the
+current targets. The [active checklist](../openspec/changes/add-core-evaluation/tasks.md)
+tracks implementation and verification.
+
+## v0.1 · Core evaluation
+
+**Can I tell whether my published agent answers correctly and consistently?**
+
+- Validate YAML locally and import Microsoft's ground-truth CSV (R1–R3).
+- Verify MCP connectivity, authentication and response shape with a real agent. Bound
+  concurrency, retries and question cost. Repeat cases and report instability (R4–R6).
+- Check numbers, text, patterns, refusals and latency. Use an optional judge for
+  semantic equivalence (R9, R10).
+- Compare runs using a local baseline chosen by the user. Apply configurable thresholds
+  and provide clear exit codes, JSON, JSONL, Markdown and JUnit (R12–R15).
+
+**Release demonstration.** Run at least 30 test cases against a controlled dataset,
+save a reviewed result, detect a known regression and verify the fix. Reproduce the report
+offline. Confirm the first evaluation is achievable in 30 minutes with an existing agent.
+
+### v0.1 evaluation extensions
+
+The [metrics change](../openspec/changes/add-evaluation-metrics/proposal.md) and
+[checklist](../openspec/changes/add-evaluation-metrics/tasks.md) cover five additions.
+
+- Bind figures to explicit metrics, periods, units and filter labels (R24).
+- Score explanation correctness and completeness with built-in rubrics (R25).
+- Measure factual precision, recall and F1 against a curated reference (R26).
+- Report pass rate per attempt and consistency of verdicts and scoped figures (R27).
+- Compare these evaluators with the binary judge on at least 20 human-labelled answers
+  and document the mistakes and cost of each (R28, core task 3.6).
+
+## v0.2 · Advanced evaluation
+
+**Can I trust the answer when the data, wording or identity changes?**
+
+- Explore read-only reference queries in SQL, DAX and KQL with explicit permissions and
+  comparable data snapshots. The current `reference_query` field is metadata.
+- Extend analytical checks to ranges, percentage changes, date intervals, rankings, sets
+  and tables with values associated through row or column headers.
+- Compare paraphrases and languages. Explore follow-up questions if the endpoint preserves
+  context (R7) and generated-query checks when the execution mode exposes steps (R11).
+- Compare representative identities and row-level security contexts without mixing their
+  baselines. Measure response time distributions and variation across attempts.
+
+**Demonstration.** Show an incorrect ranking, a figure under the wrong table header and
+a case where two phrasings of the same question produce inconsistent answers.
+
+## v0.3 · Diagnostics and recommendations
+
+**What should I investigate after a failure?**
+
+- Inspect generated queries where available. Group repeated failures and distinguish
+  changes in query behaviour from differences in wording.
+- Suggest reviewable example queries for SQL or KQL (R18) and verified-answer candidates
+  for semantic models (R19). Leave changes to the agent and data model to the user.
+- Explain case-level differences between saved runs, including instability and latency.
+
+**Demonstration.** Trace a failing question to supporting evidence, propose a correction
+for the relevant data source and evaluate the published correction.
+
+## v1.0 · Stable CLI
+
+Stabilise suite and result schemas, configuration, commands, exit codes and extension
+points. Publish migration guidance, compatibility tests and examples for interactive and
+unattended use. A user should be able to upgrade and compare supported historical results.
+
+## Optional integrations
+
+Existing workflows can invoke the CLI and consume its files and exit codes. The caller
+manages publishing, workspaces, artifact storage, scheduling and merge policies.
+
+Native SDK evaluation (R8), OneLake persistence (R17), Foundry export (R21), ASSERT (R22)
+and OpenTelemetry (R23) are candidates for separate adapters if users need them. Each needs
+a scoped proposal and an independently testable contract before implementation.

@@ -1,0 +1,121 @@
+{
+  "meta": {
+    "agent": "sales",
+    "environment": "local",
+    "mode": "remote",
+    "started_at": "2026-01-15T12:00:00+00:00",
+    "finished_at": "2026-01-15T12:00:06+00:00",
+    "git_sha": null,
+    "git_ref": null,
+    "judge_model": null,
+    "judge_hash": null,
+    "tool_version": "0.1.0.dev0",
+    "schema_version": 1
+  },
+  "cases": [
+    {
+      "id": "sales-total-2025",
+      "agent": "sales",
+      "suite_file": "tests/agents/sales/core.yaml",
+      "question": "What was the total revenue in 2025?",
+      "severity": "critical",
+      "tags": [
+        "sales",
+        "kpi"
+      ],
+      "policy": "majority",
+      "status": "pass",
+      "unstable": true,
+      "attempts": [
+        {
+          "status": "pass",
+          "latency_s": 2,
+          "answer": "The total was €1,234,567.89.",
+          "error": null,
+          "verdicts": [
+            {
+              "kind": "numeric",
+              "status": "pass",
+              "reason": "",
+              "details": {
+                "matched": 1234567.89
+              }
+            },
+            {
+              "kind": "max_latency_s",
+              "status": "pass",
+              "reason": "",
+              "details": {
+                "latency_s": 2
+              }
+            }
+          ]
+        },
+        {
+          "status": "fail",
+          "latency_s": 2,
+          "answer": "The total was €980,000.",
+          "error": null,
+          "verdicts": [
+            {
+              "kind": "numeric",
+              "status": "fail",
+              "reason": "expected 1234567.89, closest number found 980000.0",
+              "details": {
+                "closest": 980000,
+                "found": 2
+              }
+            },
+            {
+              "kind": "max_latency_s",
+              "status": "pass",
+              "reason": "",
+              "details": {
+                "latency_s": 2
+              }
+            }
+          ]
+        },
+        {
+          "status": "pass",
+          "latency_s": 2,
+          "answer": "Revenue was 1.234.567,89 €.",
+          "error": null,
+          "verdicts": [
+            {
+              "kind": "numeric",
+              "status": "pass",
+              "reason": "",
+              "details": {
+                "matched": 1234567.89
+              }
+            },
+            {
+              "kind": "max_latency_s",
+              "status": "pass",
+              "reason": "",
+              "details": {
+                "latency_s": 2
+              }
+            }
+          ]
+        }
+      ],
+      "baseline_status": "unstable"
+    }
+  ],
+  "usage": {
+    "questions_asked": 3,
+    "judge_calls": 0
+  },
+  "gate": {
+    "passed": true,
+    "reasons": [],
+    "warnings": [
+      "no baseline found: only absolute rules apply"
+    ],
+    "pass_rate": 1,
+    "baseline_pass_rate": null,
+    "regressions": []
+  }
+}

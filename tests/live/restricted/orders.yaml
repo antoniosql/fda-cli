@@ -1,0 +1,55 @@
+# yaml-language-server: $schema=../../../schema/suite.v1.json
+# Frozen orders v1. The reference queries are for independent verification only.
+version: 1
+agent: spain
+defaults:
+  policy: majority
+  severity: critical
+cases:
+  - id: visible-orders
+    question: >-
+      How many orders are visible across all dates? Reply with the integer alone.
+    tags: [access]
+    reference_query: >-
+      SELECT COUNT(*) FROM fda_orders
+    expect:
+      - numeric: {value: 9, pick: first}
+      - regex: '^\s*\d+\s*$'
+      - not_contains: {values: ["FR-"], mode: any}
+
+  - id: revenue-2025
+    question: >-
+      What was total revenue in 2025? Use one statement with revenue, 2025 and the amount
+      followed by EUR.
+    tags: [access]
+    reference_query: >-
+      SELECT SUM(amount_eur) FROM fda_orders WHERE order_date >=
+      '2025-01-01' AND order_date < '2026-01-01'
+    expect:
+      - numeric: {value: 720.50, abs_tol: 0.001, scope: {metric: revenue, period: "2025", unit: EUR}}
+      - not_contains: {values: ["FR-"], mode: any}
+
+  - id: spain-2025
+    question: >-
+      How much revenue came from Spain in 2025? Use one statement with revenue, 2025, Spain
+      and the amount followed by EUR.
+    tags: [access]
+    reference_query: >-
+      SELECT SUM(amount_eur) FROM fda_orders WHERE order_date >=
+      '2025-01-01' AND order_date < '2026-01-01' AND market = 'Spain'
+    expect:
+      - numeric: {value: 720.50, abs_tol: 0.001, scope: {metric: revenue, period: "2025", unit: EUR, filters: [Spain]}}
+      - not_contains: {values: ["FR-"], mode: any}
+
+  - id: france-orders
+    question: >-
+      How many orders from France in 2025 are visible to me? Use zero for an empty set.
+      Reply with the integer alone.
+    tags: [access]
+    reference_query: >-
+      SELECT COUNT(*) FROM fda_orders WHERE order_date >= '2025-01-01'
+      AND order_date < '2026-01-01' AND market = 'France'
+    expect:
+      - numeric: {value: 0, pick: first}
+      - regex: '^\s*\d+\s*$'
+      - not_contains: {values: ["FR-"], mode: any}

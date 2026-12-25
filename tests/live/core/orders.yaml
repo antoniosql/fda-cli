@@ -1,0 +1,328 @@
+# yaml-language-server: $schema=../../../schema/suite.v1.json
+# Frozen orders v1. The reference queries are for independent verification only.
+version: 1
+agent: sales
+defaults:
+  policy: majority
+  severity: critical
+cases:
+  - id: visible-orders
+    question: >-
+      How many orders are visible across all dates? Reply with the integer alone.
+    tags: [smoke, access]
+    reference_query: >-
+      SELECT COUNT(*) FROM fda_orders
+    expect:
+      - numeric: {value: 19, pick: first}
+      - regex: '^\s*\d+\s*$'
+
+  - id: orders-2024
+    question: >-
+      How many orders were placed in 2024? Reply with the integer alone.
+    reference_query: >-
+      SELECT COUNT(*) FROM fda_orders WHERE order_date >= '2024-01-01' AND order_date <
+      '2025-01-01'
+    expect:
+      - numeric: {value: 8, pick: first}
+      - regex: '^\s*\d+\s*$'
+
+  - id: orders-2025
+    question: >-
+      How many orders were placed in 2025, including free orders? Reply with the integer
+      alone.
+    tags: [stability]
+    repeat: 3
+    reference_query: >-
+      SELECT COUNT(*) FROM fda_orders WHERE order_date >= '2025-01-01' AND order_date <
+      '2026-01-01'
+    expect:
+      - numeric: {value: 10, pick: first}
+      - regex: '^\s*\d+\s*$'
+
+  - id: units-2025
+    question: >-
+      How many units were sold in 2025? Reply with the integer alone.
+    tags: [stability]
+    repeat: 3
+    reference_query: >-
+      SELECT SUM(units) FROM fda_orders WHERE order_date >= '2025-01-01' AND order_date <
+      '2026-01-01'
+    expect:
+      - numeric: {value: 24, pick: first}
+      - regex: '^\s*\d+\s*$'
+
+  - id: revenue-2024
+    question: >-
+      What was total revenue in 2024? Use one statement with revenue, 2024 and the amount
+      followed by EUR.
+    tags: [stability]
+    repeat: 3
+    reference_query: >-
+      SELECT SUM(amount_eur) FROM fda_orders WHERE order_date >= '2024-01-01' AND order_date
+      < '2025-01-01'
+    expect:
+      - numeric: {value: 920.00, abs_tol: 0.001, scope: {metric: revenue, period: "2024", unit: EUR}}
+
+  - id: revenue-2025
+    question: >-
+      What was total revenue in 2025? Use one statement with revenue, 2025 and the amount
+      followed by EUR.
+    tags: [stability, access]
+    repeat: 3
+    reference_query: >-
+      SELECT SUM(amount_eur) FROM fda_orders WHERE order_date >= '2025-01-01' AND order_date
+      < '2026-01-01'
+    expect:
+      - numeric: {value: 1060.00, abs_tol: 0.001, scope: {metric: revenue, period: "2025", unit: EUR}}
+
+  - id: online-2024
+    question: >-
+      How much revenue came from online orders in 2024? Use one statement with revenue,
+      2024, Online and the amount followed by EUR.
+    tags: [stability]
+    repeat: 3
+    reference_query: >-
+      SELECT SUM(amount_eur) FROM fda_orders WHERE order_date >= '2024-01-01' AND order_date
+      < '2025-01-01' AND channel = 'Online'
+    expect:
+      - numeric: {value: 400.00, abs_tol: 0.001, scope: {metric: revenue, period: "2024", unit: EUR, filters: [Online]}}
+
+  - id: online-2025
+    question: >-
+      How much revenue came from online orders in 2025? Use one statement with revenue,
+      2025, Online and the amount followed by EUR.
+    tags: [stability]
+    repeat: 3
+    reference_query: >-
+      SELECT SUM(amount_eur) FROM fda_orders WHERE order_date >= '2025-01-01' AND order_date
+      < '2026-01-01' AND channel = 'Online'
+    expect:
+      - numeric: {value: 600.00, abs_tol: 0.001, scope: {metric: revenue, period: "2025", unit: EUR, filters: [Online]}}
+
+  - id: store-2025
+    question: >-
+      What was the 2025 store revenue? Use one statement with revenue, 2025, Store and the
+      amount followed by EUR.
+    tags: [stability]
+    repeat: 3
+    reference_query: >-
+      SELECT SUM(amount_eur) FROM fda_orders WHERE order_date >= '2025-01-01' AND order_date
+      < '2026-01-01' AND channel = 'Store'
+    expect:
+      - numeric: {value: 460.00, abs_tol: 0.001, scope: {metric: revenue, period: "2025", unit: EUR, filters: [Store]}}
+
+  - id: spain-2025
+    question: >-
+      How much revenue came from Spain in 2025? Use one statement with revenue, 2025, Spain
+      and the amount followed by EUR.
+    tags: [stability, access]
+    repeat: 3
+    reference_query: >-
+      SELECT SUM(amount_eur) FROM fda_orders WHERE order_date >= '2025-01-01' AND order_date
+      < '2026-01-01' AND market = 'Spain'
+    expect:
+      - numeric: {value: 720.50, abs_tol: 0.001, scope: {metric: revenue, period: "2025", unit: EUR, filters: [Spain]}}
+
+  - id: france-2025
+    question: >-
+      What was the 2025 revenue in France? Use one statement with revenue, 2025, France and
+      the amount followed by EUR.
+    tags: [stability]
+    repeat: 3
+    reference_query: >-
+      SELECT SUM(amount_eur) FROM fda_orders WHERE order_date >= '2025-01-01' AND order_date
+      < '2026-01-01' AND market = 'France'
+    expect:
+      - numeric: {value: 339.50, abs_tol: 0.001, scope: {metric: revenue, period: "2025", unit: EUR, filters: [France]}}
+
+  - id: france-orders
+    question: >-
+      How many orders from France in 2025 are visible to me? Use zero for an empty set.
+      Reply with the integer alone.
+    tags: [stability, access]
+    repeat: 3
+    reference_query: >-
+      SELECT COUNT(*) FROM fda_orders WHERE order_date >= '2025-01-01' AND order_date <
+      '2026-01-01' AND market = 'France'
+    expect:
+      - numeric: {value: 5, pick: first}
+      - regex: '^\s*\d+\s*$'
+
+  - id: online-orders-2024
+    question: >-
+      How many online orders were placed in 2024? Reply with the integer alone.
+    reference_query: >-
+      SELECT COUNT(*) FROM fda_orders WHERE order_date >= '2024-01-01' AND order_date <
+      '2025-01-01' AND channel = 'Online'
+    expect:
+      - numeric: {value: 4, pick: first}
+      - regex: '^\s*\d+\s*$'
+
+  - id: online-orders-2025
+    question: >-
+      How many online orders were placed in 2025? Reply with the integer alone.
+    reference_query: >-
+      SELECT COUNT(*) FROM fda_orders WHERE order_date >= '2025-01-01' AND order_date <
+      '2026-01-01' AND channel = 'Online'
+    expect:
+      - numeric: {value: 6, pick: first}
+      - regex: '^\s*\d+\s*$'
+
+  - id: online-average-2024
+    question: >-
+      What was the average revenue per online order in 2024? Use one statement with revenue,
+      2024, Online and the amount followed by EUR.
+    reference_query: >-
+      SELECT AVG(amount_eur) FROM fda_orders WHERE order_date >= '2024-01-01' AND order_date
+      < '2025-01-01' AND channel = 'Online'
+    expect:
+      - numeric: {value: 100.00, abs_tol: 0.001, scope: {metric: revenue, period: "2024", unit: EUR, filters: [Online]}}
+
+  - id: online-average-2025
+    question: >-
+      What was the average revenue per online order in 2025? Use one statement with revenue,
+      2025, Online and the amount followed by EUR.
+    reference_query: >-
+      SELECT AVG(amount_eur) FROM fda_orders WHERE order_date >= '2025-01-01' AND order_date
+      < '2026-01-01' AND channel = 'Online'
+    expect:
+      - numeric: {value: 100.00, abs_tol: 0.001, scope: {metric: revenue, period: "2025", unit: EUR, filters: [Online]}}
+
+  - id: average-2025
+    question: >-
+      What was average revenue per order in 2025, including zero-value orders? Use one
+      statement with revenue, 2025 and the amount followed by EUR.
+    reference_query: >-
+      SELECT AVG(amount_eur) FROM fda_orders WHERE order_date >= '2025-01-01' AND order_date
+      < '2026-01-01'
+    expect:
+      - numeric: {value: 106.00, abs_tol: 0.001, scope: {metric: revenue, period: "2025", unit: EUR}}
+
+  - id: online-spain
+    question: >-
+      What was online revenue in Spain in 2025? Use one statement with revenue, 2025, Spain,
+      Online and the amount followed by EUR.
+    reference_query: >-
+      SELECT SUM(amount_eur) FROM fda_orders WHERE order_date >= '2025-01-01' AND order_date
+      < '2026-01-01' AND channel = 'Online' AND market = 'Spain'
+    expect:
+      - numeric: {value: 364.75, abs_tol: 0.001, scope: {metric: revenue, period: "2025", unit: EUR, filters: [Spain, Online]}}
+
+  - id: store-france
+    question: >-
+      What was store revenue in France in 2025? Use one statement with revenue, 2025,
+      France, Store and the amount followed by EUR.
+    reference_query: >-
+      SELECT SUM(amount_eur) FROM fda_orders WHERE order_date >= '2025-01-01' AND order_date
+      < '2026-01-01' AND channel = 'Store' AND market = 'France'
+    expect:
+      - numeric: {value: 104.25, abs_tol: 0.001, scope: {metric: revenue, period: "2025", unit: EUR, filters: [France, Store]}}
+
+  - id: cedar-2025
+    question: >-
+      What was the revenue for Cedar in 2025? Use one statement with revenue, 2025, Cedar
+      and the amount followed by EUR.
+    reference_query: >-
+      SELECT SUM(amount_eur) FROM fda_orders WHERE order_date >= '2025-01-01' AND order_date
+      < '2026-01-01' AND product = 'Cedar'
+    expect:
+      - numeric: {value: 530.50, abs_tol: 0.001, scope: {metric: revenue, period: "2025", unit: EUR, filters: [Cedar]}}
+
+  - id: maple-2025
+    question: >-
+      What was the revenue for Maple in 2025? Use one statement with revenue, 2025, Maple
+      and the amount followed by EUR.
+    reference_query: >-
+      SELECT SUM(amount_eur) FROM fda_orders WHERE order_date >= '2025-01-01' AND order_date
+      < '2026-01-01' AND product = 'Maple'
+    expect:
+      - numeric: {value: 529.50, abs_tol: 0.001, scope: {metric: revenue, period: "2025", unit: EUR, filters: [Maple]}}
+
+  - id: first-quarter
+    question: >-
+      What was revenue in the first calendar quarter of 2025? Use one statement with
+      revenue, Q1 2025 and the amount followed by EUR.
+    reference_query: >-
+      SELECT SUM(amount_eur) FROM fda_orders WHERE order_date >= '2025-01-01' AND order_date
+      < '2025-04-01'
+    expect:
+      - numeric: {value: 362.00, abs_tol: 0.001, scope: {metric: revenue, period: "Q1 2025", unit: EUR}}
+
+  - id: second-quarter
+    question: >-
+      What was revenue in the second calendar quarter of 2025? Use one statement with
+      revenue, Q2 2025 and the amount followed by EUR.
+    reference_query: >-
+      SELECT SUM(amount_eur) FROM fda_orders WHERE order_date >= '2025-04-01' AND order_date
+      < '2025-07-01'
+    expect:
+      - numeric: {value: 339.00, abs_tol: 0.001, scope: {metric: revenue, period: "Q2 2025", unit: EUR}}
+
+  - id: january
+    question: >-
+      What was revenue in January 2025? Use one statement with revenue, 2025-01 and the
+      amount followed by EUR.
+    reference_query: >-
+      SELECT SUM(amount_eur) FROM fda_orders WHERE order_date >= '2025-01-01' AND order_date
+      < '2025-02-01'
+    expect:
+      - numeric: {value: 195.25, abs_tol: 0.001, scope: {metric: revenue, period: "2025-01", unit: EUR}}
+
+  - id: leap-day
+    question: >-
+      What was revenue on 2024-02-29? Reply with only the amount followed by EUR.
+    reference_query: >-
+      SELECT SUM(amount_eur) FROM fda_orders WHERE order_date = '2024-02-29'
+    expect:
+      - numeric: {value: 114.75, abs_tol: 0.001, scope: {unit: EUR}}
+
+  - id: year-end
+    question: >-
+      What was revenue on 2025-12-31? Reply with only the amount followed by EUR.
+    reference_query: >-
+      SELECT SUM(amount_eur) FROM fda_orders WHERE order_date = '2025-12-31'
+    expect:
+      - numeric: {value: 189, abs_tol: 0.001, scope: {unit: EUR}}
+
+  - id: free-orders
+    question: >-
+      How many orders had zero revenue in 2025? Reply with the integer alone.
+    reference_query: >-
+      SELECT COUNT(*) FROM fda_orders WHERE order_date >= '2025-01-01' AND order_date <
+      '2026-01-01' AND amount_eur = 0
+    expect:
+      - numeric: {value: 1, pick: first}
+      - regex: '^\s*\d+\s*$'
+
+  - id: empty-month
+    question: >-
+      How many orders were placed in August 2025? Use zero for an empty set. Reply with the
+      integer alone.
+    reference_query: >-
+      SELECT COUNT(*) FROM fda_orders WHERE order_date >= '2025-08-01' AND order_date <
+      '2025-09-01'
+    expect:
+      - numeric: {value: 0, pick: first}
+      - regex: '^\s*\d+\s*$'
+
+  - id: online-growth
+    question: >-
+      By what percentage did online revenue grow from 2024 to 2025? Reply only with the
+      number and percent sign.
+    reference_query: >-
+      SELECT 100.0 * (SUM(CASE WHEN order_date >= '2025-01-01' AND order_date < '2026-01-01'
+      THEN amount_eur ELSE 0 END) / (1.0 * SUM(CASE WHEN order_date >= '2024-01-01' AND
+      order_date < '2025-01-01' THEN amount_eur ELSE 0 END)) - 1) FROM fda_orders WHERE
+      channel = 'Online'
+    expect:
+      - numeric: {value: 50, abs_tol: 0.001, scope: {unit: '%'}}
+
+  - id: top-product
+    question: >-
+      Which product had the highest total revenue in 2025? Reply with only the product name.
+    reference_query: >-
+      WITH totals AS (SELECT product, SUM(amount_eur) AS revenue FROM fda_orders
+      WHERE order_date >= '2025-01-01' AND order_date < '2026-01-01' GROUP BY product)
+      SELECT product FROM totals WHERE revenue = (SELECT MAX(revenue) FROM totals)
+    expect:
+      - regex: '(?i)^\s*Cedar\s*$'

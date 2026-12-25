@@ -1,0 +1,76 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "fda-cli"
+version = "0.1.0.dev0"
+description = "Test Microsoft Fabric Data Agents, measure answer stability and compare runs from the command line."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+authors = [{ name = "Antonio Soto" }]
+keywords = ["microsoft-fabric", "data-agent", "evaluation", "regression-testing", "cli", "mcp"]
+classifiers = [
+  "Development Status :: 2 - Pre-Alpha",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Software Development :: Testing",
+]
+dependencies = [
+  "pydantic>=2.7",
+  "ruamel.yaml>=0.18",
+  "mcp>=2.3,<3",
+  "azure-identity>=1.17",
+  "httpx2>=2,<3",
+  "python-dotenv>=1.1,<2",
+]
+
+[project.optional-dependencies]
+fabric = ["fabric-data-agent-sdk"]
+foundry = ["azure-ai-projects>=2.0.0"]
+assert = ["assert_ai"]
+otel = ["opentelemetry-sdk", "azure-monitor-opentelemetry-exporter"]
+
+[project.scripts]
+fda-cli = "fda_cli.cli:main"
+
+[dependency-groups]
+dev = [
+  "pytest>=8",
+  "pytest-asyncio>=0.24",
+  "ruff>=0.6",
+  "mypy>=1.11",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/fda_cli"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003"]  # non-ASCII signs and typographic quotes in number and text handling
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+packages = ["fda_cli"]
+mypy_path = "src"
+
+[[tool.mypy.overrides]]
+module = ["ruamel.*", "mcp.*", "azure.*"]
+ignore_missing_imports = true

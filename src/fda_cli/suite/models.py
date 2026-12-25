@@ -1,0 +1,322 @@
+"""Suite schema (spec: "Formato de la suite de pruebas"; openspec capability `suites`).
+
+A suite file is YAML. Each case has a question and a list of assertions; a case passes only
+when all its assertions pass. `schema/suite.v1.json` is generated from these models with
+`python scripts/gen_schema.py`.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Annotated, Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+Severity = Literal["critical", "major", "minor"]
+Policy = Literal["all", "majority", "any"]
+
+CASE_ID_PATTERN = r"^[a-z0-9]+(?:-[a-z0-9]+)*$"
+SOURCE_PATTERN = r"^[a-z_\-]+:.+$"
+
+
+class StrictModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+# --------------------------------------------------------------------------- assertion params
+
+
+Label = Annotated[str, Field(min_length=1, pattern=r"\S")]
+
+
+class NumericScope(StrictModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "anyOf": [{"required": [k]} for k in ("metric", "period", "unit", "filters")]
+        }
+    )
+    metric: Label | None = None
+    period: str | None = Field(
+        default=None, pattern=r"^(?:Q[1-4] \d{4}|\d{4}(?:-(?:0[1-9]|1[0-2]))?)$"
+    )
+    unit: str | None = Field(default=None, pattern=r"^\S+$")
+    filters: list[Label] | None = Field(
+        default=None, min_length=1, json_schema_extra={"uniqueItems": True}
+    )
+    locale: Literal["es-ES", "en-US"] | None = None
+
+    @model_validator(mode="after")
+    def _qualifiers(self) -> NumericScope:
+        if not any((self.metric, self.period, self.unit, self.filters)):
+            raise ValueError("scope requires metric, period, unit or filters")
+        if self.filters and len({s.strip().casefold() for s in self.filters}) != len(self.filters):
+            raise ValueError("scope.filters must be distinct")
+        return self
+
+
+class NumericSpec(StrictModel):
+    model_config = ConfigDict(json_schema_extra={"not": {"required": ["scope", "pick"]}})
+    value: float
+    abs_tol: float | None = Field(default=None, ge=0)
+    rel_tol: float | None = Field(default=None, ge=0)
+    pick: Literal["any", "first"] = "any"
+    scope: NumericScope | None = None
+
+    @model_validator(mode="after")
+    def _pick(self) -> NumericSpec:
+        if self.scope and "pick" in self.model_fields_set:
+            raise ValueError("numeric.scope cannot be combined with pick")
+        return self
+
+
+class TextSpec(StrictModel):
+    values: list[str] = Field(min_length=1)
+    mode: Literal["all", "any"] = "all"
+    case_sensitive: bool = False
+
+
+class RegexSpec(StrictModel):
+    pattern: str
+
+
+class JudgeSpec(StrictModel):
+    expected_answer: str
+    prompt: str | None = None
+    model: str | None = None
+
+
+class ScoreSpec(StrictModel):
+    threshold: float = Field(ge=0, le=1, strict=True, allow_inf_nan=False)
+
+    @property
+    def metric_id(self) -> str:
+        raise NotImplementedError
+
+
+class GEvalSpec(ScoreSpec):
+    rubric: Literal["correctness", "completeness"]
+
+    @property
+    def metric_id(self) -> str:
+        return f"geval.{self.rubric}"
+
+
+class FactualSpec(ScoreSpec):
+    mode: Literal["precision", "recall", "f1"] = "f1"
+
+    @property
+    def metric_id(self) -> str:
+        return f"factual_correctness.{self.mode}"
+
+
+def _text_shorthand(value: Any) -> Any:
+    """`contains: ["a", "b"]` or `contains: "a"` -> `{values: [...]}`."""
+    if isinstance(value, str):
+        return {"values": [value]}
+    if isinstance(value, list):
+        return {"values": value}
+    return value
+
+
+ASSERTION_KINDS = (
+    "numeric",
+    "contains",
+    "not_contains",
+    "regex",
+    "refusal",
+    "max_latency_s",
+    "llm_judge",
+    "geval",
+    "factual_correctness",
+    "query_contains",
+    "query_not_contains",
+)
+
+AssertionKind = Literal[
+    "numeric",
+    "contains",
+    "not_contains",
+    "regex",
+    "refusal",
+    "max_latency_s",
+    "llm_judge",
+    "geval",
+    "factual_correctness",
+    "query_contains",
+    "query_not_contains",
+]
+
+
+class AssertionSpec(StrictModel):
+    """One assertion: a mapping with exactly one key, e.g. `- numeric: {value: 10}`."""
+
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+        json_schema_extra={"minProperties": 1, "maxProperties": 1},
+    )
+
+    numeric: NumericSpec | None = None
+    contains: TextSpec | None = None
+    not_contains: TextSpec | None = None
+    regex: RegexSpec | None = None
+    refusal: bool | None = None
+    max_latency_s: float | None = Field(default=None, gt=0)
+    llm_judge: JudgeSpec | None = None
+    geval: GEvalSpec | None = None
+    factual_correctness: FactualSpec | None = None
+    query_contains: TextSpec | None = None  # v0.2: needs generated query (steps)
+    query_not_contains: TextSpec | None = None  # v0.2
+
+    @field_validator("numeric", mode="before", json_schema_input_type=NumericSpec | float)
+    @classmethod
+    def _numeric_shorthand(cls, v: Any) -> Any:
+        if isinstance(v, int | float) and not isinstance(v, bool):
+            return {"value": v}
+        return v
+
+    @field_validator(
+        "contains",
+        "not_contains",
+        "query_contains",
+        "query_not_contains",
+        mode="before",
+        json_schema_input_type=TextSpec | str | Annotated[list[str], Field(min_length=1)],
+    )
+    @classmethod
+    def _text_shorthand(cls, v: Any) -> Any:
+        return _text_shorthand(v)
+
+    @field_validator("regex", mode="before", json_schema_input_type=RegexSpec | str)
+    @classmethod
+    def _regex_shorthand(cls, v: Any) -> Any:
+        return {"pattern": v} if isinstance(v, str) else v
+
+    @model_validator(mode="after")
+    def _exactly_one(self) -> AssertionSpec:
+        set_fields = [k for k in ASSERTION_KINDS if getattr(self, k) is not None]
+        if len(set_fields) != 1:
+            raise ValueError(
+                f"an assertion must have exactly one key, got {len(set_fields)}: {set_fields}"
+            )
+        return self
+
+    @property
+    def kind(self) -> AssertionKind:
+        for k in ASSERTION_KINDS:
+            if getattr(self, k) is not None:
+                return k  # type: ignore[return-value]
+        raise AssertionError("unreachable: validated in _exactly_one")
+
+    @property
+    def params(self) -> Any:
+        return getattr(self, self.kind)
+
+
+# --------------------------------------------------------------------------- cases and suites
+
+
+class Case(StrictModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "if": {
+                "properties": {
+                    "expect": {
+                        "contains": {
+                            "anyOf": [
+                                {"required": ["geval"]},
+                                {"required": ["factual_correctness"]},
+                            ]
+                        }
+                    }
+                }
+            },
+            "then": {
+                "required": ["expected_answer"],
+                "properties": {"expected_answer": {"type": "string"}},
+            },
+        }
+    )
+    id: str = Field(pattern=CASE_ID_PATTERN, description="Stable id; baseline key. Never rename.")
+    question: str = Field(min_length=1)
+    expect: list[AssertionSpec] = Field(min_length=1)
+    expected_answer: Label | None = None
+    severity: Severity | None = None
+    tags: list[str] = Field(default_factory=list)
+    repeat: int | None = Field(default=None, ge=1, le=10)
+    policy: Policy | None = None
+    source: str | None = Field(
+        default=None,
+        pattern=SOURCE_PATTERN,
+        description="Data source expected to answer, e.g. lakehouse_tables:sales_lh",
+    )
+    reference_query: str | None = None
+    turns: list[str] = Field(default_factory=list, description="Previous user turns (v0.2)")
+
+    @model_validator(mode="after")
+    def _scores(self) -> Case:
+        scores = [a.params.metric_id for a in self.expect if isinstance(a.params, ScoreSpec)]
+        if scores and not self.expected_answer:
+            raise ValueError("expected_answer is required for scored assertions")
+        if len(set(scores)) != len(scores):
+            raise ValueError("expect contains duplicate rubric or mode")
+        return self
+
+
+class Defaults(StrictModel):
+    severity: Severity = "major"
+    repeat: int = Field(default=1, ge=1, le=10)
+    policy: Policy = "majority"
+    tags: list[str] = Field(default_factory=list)
+
+
+class Suite(StrictModel):
+    version: Literal[1]
+    agent: str = Field(min_length=1, description="Agent key defined in fda-cli.yaml")
+    defaults: Defaults = Field(default_factory=Defaults)
+    cases: list[Case] = Field(min_length=1)
+
+
+@dataclass(frozen=True)
+class ResolvedCase:
+    """A case with the suite defaults applied, ready to run."""
+
+    id: str
+    agent: str
+    question: str
+    expect: tuple[AssertionSpec, ...]
+    severity: Severity
+    tags: tuple[str, ...]
+    repeat: int
+    policy: Policy
+    source: str | None
+    reference_query: str | None
+    turns: tuple[str, ...]
+    suite_file: str
+    expected_answer: str | None = None
+
+    @property
+    def needs_judge(self) -> bool:
+        return any(a.kind == "llm_judge" or isinstance(a.params, ScoreSpec) for a in self.expect)
+
+
+def resolve(suite: Suite, suite_file: str) -> list[ResolvedCase]:
+    d = suite.defaults
+    return [
+        ResolvedCase(
+            id=c.id,
+            agent=suite.agent,
+            question=c.question,
+            expect=tuple(c.expect),
+            severity=c.severity or d.severity,
+            tags=tuple(dict.fromkeys([*d.tags, *c.tags])),
+            repeat=c.repeat or d.repeat,
+            policy=c.policy or d.policy,
+            source=c.source,
+            reference_query=c.reference_query,
+            turns=tuple(c.turns),
+            suite_file=suite_file,
+            expected_answer=c.expected_answer,
+        )
+        for c in suite.cases
+    ]

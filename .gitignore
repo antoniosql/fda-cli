@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# fda-cli outputs: they contain business data
+out/
+**/.fda-cli/baselines/
+
+# Local
+.env
+.vscode/
+.idea/
+.agent/

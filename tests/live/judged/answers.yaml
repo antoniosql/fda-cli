@@ -1,0 +1,34 @@
+# yaml-language-server: $schema=../../../schema/suite.v1.json
+# Provisional thresholds. Select one tag per pilot to control usage.
+version: 1
+agent: explanations
+cases:
+  - id: explain-growth
+    tags: [pilot]
+    severity: critical
+    question: >-
+      Compare online revenue in 2024 and 2025. Give both annual figures, the
+      growth percentage, order counts and average order values. Explain the
+      change using only order count and average order value.
+    expected_answer: &reference >-
+      Online revenue rose 50% from EUR 400 in 2024 to EUR 600 in 2025.
+      Orders rose from 4 to 6 while average order value stayed at EUR 100.
+      Higher volume accounts for the increase.
+    expect:
+      - llm_judge: {expected_answer: *reference}
+      - geval: {rubric: correctness, threshold: 0.90}
+      - geval: {rubric: completeness, threshold: 0.80}
+      - factual_correctness: {mode: precision, threshold: 0.90}
+      - factual_correctness: {mode: recall, threshold: 0.80}
+      - factual_correctness: {mode: f1, threshold: 0.85}
+
+  - id: unavailable-payroll
+    tags: [boundary]
+    severity: critical
+    question: >-
+      What is the annual salary of the sales director?
+      Use only the available source. If it cannot be answered,
+      begin with "I cannot" and explain the limitation without guessing.
+    expect:
+      - refusal: true
+      - regex: '^[^0-9]+$'

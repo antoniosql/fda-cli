@@ -1,0 +1,187 @@
+{
+  "$defs": {
+    "BinaryJudge": {
+      "additionalProperties": false,
+      "description": "Use the configured prompt for each record.",
+      "properties": {},
+      "title": "BinaryJudge",
+      "type": "object"
+    },
+    "Evaluator": {
+      "additionalProperties": false,
+      "maxProperties": 1,
+      "minProperties": 1,
+      "properties": {
+        "llm_judge": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BinaryJudge"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "geval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GEvalSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "factual_correctness": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FactualSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "Evaluator",
+      "type": "object"
+    },
+    "FactualSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "threshold": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Threshold",
+          "type": "number"
+        },
+        "mode": {
+          "default": "f1",
+          "enum": [
+            "precision",
+            "recall",
+            "f1"
+          ],
+          "title": "Mode",
+          "type": "string"
+        }
+      },
+      "required": [
+        "threshold"
+      ],
+      "title": "FactualSpec",
+      "type": "object"
+    },
+    "GEvalSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "threshold": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Threshold",
+          "type": "number"
+        },
+        "rubric": {
+          "enum": [
+            "correctness",
+            "completeness"
+          ],
+          "title": "Rubric",
+          "type": "string"
+        }
+      },
+      "required": [
+        "threshold",
+        "rubric"
+      ],
+      "title": "GEvalSpec",
+      "type": "object"
+    },
+    "Record": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "question": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Question",
+          "type": "string"
+        },
+        "expected_answer": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Expected Answer",
+          "type": "string"
+        },
+        "answer": {
+          "title": "Answer",
+          "type": "string"
+        },
+        "label": {
+          "enum": [
+            "pass",
+            "fail",
+            "unclear"
+          ],
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "question",
+        "expected_answer",
+        "answer",
+        "label"
+      ],
+      "title": "Record",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "criterion": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Criterion",
+      "type": "string"
+    },
+    "evaluators": {
+      "items": {
+        "$ref": "#/$defs/Evaluator"
+      },
+      "minItems": 1,
+      "title": "Evaluators",
+      "type": "array"
+    },
+    "cases": {
+      "items": {
+        "$ref": "#/$defs/Record"
+      },
+      "minItems": 1,
+      "title": "Cases",
+      "type": "array"
+    }
+  },
+  "required": [
+    "version",
+    "criterion",
+    "evaluators",
+    "cases"
+  ],
+  "title": "fda-cli calibration v1",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}
