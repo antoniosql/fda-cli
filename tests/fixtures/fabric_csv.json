@@ -1,0 +1,22 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "19\n\nFile(s) orders_2025_01.csv were generated as a result of the query."
+    },
+    {
+      "type": "resource",
+      "resource": {
+        "uri": "file:///orders_2025_01.csv",
+        "mimeType": "text/csv",
+        "_meta": {"title": "Synthetic export"},
+        "text": "private_column\nprivate_row"
+      }
+    }
+  ],
+  "structuredContent": {
+    "artifactName": "example",
+    "deepLinkUrl": "https://example.invalid/private_link"
+  },
+  "isError": false
+}

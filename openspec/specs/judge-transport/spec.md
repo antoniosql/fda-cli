@@ -11,9 +11,10 @@ published agent. See the [configuration guide](../../../docs/local-evaluation.md
 ### Requirement: Independent judge connection (R29)
 
 The CLI SHALL send judge requests only to the full `judge.endpoint` with the selected
-`judge.model`. It SHALL support `chat_completions` (default) and `ollama` as wire
-protocols. Only a key supplied through the optional variable named by `judge.api_key_env`
-can provide bearer authentication. Fabric credentials belong solely to the agent.
+`judge.model`. It SHALL support `responses`, `chat_completions` and `ollama`
+with automatic selection by default (R32). Only a key supplied through the optional
+variable named by `judge.api_key_env` can provide bearer authentication. Fabric
+credentials belong solely to the agent.
 
 #### Scenario: Selection before connection
 
@@ -49,3 +50,27 @@ can provide bearer authentication. Fabric credentials belong solely to the agent
 - **WHEN** a model, endpoint, protocol, effective generation setting or prompt changes
 - **THEN** the judge fingerprint changes, including for binary evaluation, while key rotation leaves it unchanged
 - **AND** results identify the model without storing credentials or the endpoint and previously saved reports remain readable
+
+### Requirement: Responses and automatic protocol selection (R32)
+
+The CLI SHALL support Responses in addition to the R29 protocols. It SHALL preserve the
+configured URL and fingerprint the effective protocol and generation settings.
+
+#### Scenario: Resolve the configured endpoint
+
+- **WHEN** the protocol is omitted or `auto`
+- **THEN** a final `/responses` path selects Responses, `/api/chat` selects Ollama and other paths use Chat Completions, ignoring trailing slashes
+- **AND** an explicit supported protocol takes precedence without rewriting the URL
+- **AND** Responses omits temperature by default and respects an explicit value
+
+#### Scenario: Binary and structured checks
+
+- **WHEN** a run or calibration uses a Responses judge
+- **THEN** send non-streaming `input` with `store: false`, read assistant output text independently of reasoning items, and count available tokens
+- **AND** request JSON via `text.format` only for scored checks with JSON mode enabled
+
+#### Scenario: Incomplete or refused output
+
+- **WHEN** the response is incomplete, refused or lacks usable assistant text
+- **THEN** mark the judgement unclear even when partial text looks valid
+- **AND** preserve R29 failure isolation for service errors and malformed envelopes

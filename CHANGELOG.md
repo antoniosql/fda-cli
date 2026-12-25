@@ -17,7 +17,7 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and s
   a private record of disagreements. The example labels still need human review.
 
 - YAML validation, CSV import, deterministic assertions and an optional judge compatible
-  with Microsoft's `critic_prompt`. The MCP target still needs verification against Fabric.
+  with Microsoft's `critic_prompt`.
 - Repeated evaluations, stability flags, question budgets and configurable thresholds.
 - A [local evaluation guide](docs/local-evaluation.md) and a [simulated result](examples/quickstart/sample-results.json)
   for trying Markdown and JUnit reports offline.
@@ -25,7 +25,10 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and s
 ### Changed
 
 - The [judge connection](docs/local-evaluation.md#use-a-judge) now works with hosted
-  Chat Completions endpoints and native Ollama chat. Replace the previous judge block
+  or local Responses, Chat Completions and native Ollama endpoints. The default
+  `protocol: auto` uses the full URL to select a request format. An explicit protocol
+  overrides detection. Responses leaves temperature unset by default and sends
+  `store: false`. Replace the previous judge block
   with the [quickstart configuration](examples/quickstart/fda-cli.yaml). Set
   `FDA_CLI_JUDGE_ENDPOINT` to the full POST URL and `FDA_CLI_JUDGE_MODEL` to the model ID.
   The [environment template](.env.example) includes an optional dedicated bearer key.
@@ -43,6 +46,9 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and s
 
 ### Fixed
 
+- A verified Fabric CSV export notice no longer changes format checks, numeric
+  parsing or judge inputs. Private JSON and JSONL retain the original text as
+  `raw_answer` when it differs from the evaluated `answer`.
 - Markdown regenerated from `results.json` retains the original threshold decision.
   Older files without a recorded decision show it as unavailable.
 - Default Markdown and JUnit hide raw failure details that could contain business data.

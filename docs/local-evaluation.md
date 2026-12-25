@@ -52,7 +52,7 @@ the quickstart use the same names. Check the target when switching between them.
 | --- | --- | --- |
 | `FDA_CLI_WORKSPACE_ID` | ID after `/workspaces/` | Fabric runs |
 | `FDA_CLI_SALES_AGENT_ID` | ID after `/dataagents/` | Fabric runs |
-| `FDA_CLI_JUDGE_ENDPOINT` | Full chat request URL, including its path | Judge checks and calibration |
+| `FDA_CLI_JUDGE_ENDPOINT` | Full POST URL, including its path | Judge checks and calibration |
 | `FDA_CLI_JUDGE_MODEL` | Model ID accepted by the server | Judge checks and calibration |
 | `FDA_CLI_JUDGE_API_KEY` | Optional bearer key supplied privately | Judge servers requiring authentication |
 
@@ -94,6 +94,21 @@ requested labels and amount in one statement. `pick` is available only on unscop
 The example's `reference_query` records how the expected value was obtained. **The CLI
 does not execute that SQL.** The current MCP adapter returns text without the generated
 query. A `query_*` assertion is skipped when query steps are unavailable.
+
+### Fabric CSV notices
+
+Fabric can append a separate paragraph about a generated CSV to an otherwise correct
+answer. A filename such as `sales_2025.csv` can add an extra number to a numeric check.
+When every filename in the final notice matches an embedded CSV and an answer precedes it,
+the CLI uses only that answer for assertions and judge prompts. If the attachment is
+missing or the filename differs, the CLI keeps the full text.
+
+Inspect `cases[].attempts[]` in the private `results.json` or the corresponding case
+in `results.jsonl`. The `answer` field holds the evaluated text. When the CLI separates
+a notice, `raw_answer` preserves the original text, including the filename. The CLI
+does not copy the attached CSV or its metadata into these fields. Even with
+`--details`, Markdown excerpts use `answer`. If an earlier run included a notice
+in a failed check, review a fresh run before updating your baseline.
 
 ## Run a small suite
 
@@ -142,7 +157,7 @@ reads the reference on future runs. Updating it again replaces that copy.
   treat instability in critical cases as a threshold failure.
 - Repeating a test with `policy: all` requires all attempts to pass. With `any`, one
   passing attempt suffices. With `majority`, more than half must pass.
-- Changing the judge endpoint, model, protocol, effective generation settings or prompt
+- Changing the judge endpoint, model, effective protocol, generation settings or prompt
   invalidates relative thresholds. Rotating a key alone leaves the comparison intact.
 
 Use `report` to revisit the stored decision without contacting Fabric. Older files without
@@ -159,12 +174,12 @@ The judge is a separate model. Choose a server authorised to receive the questio
 reference and agent answer. `llm_judge`, the refusal fallback, rubric scoring and factual scoring share
 one connection. `calibrate` uses that connection without a Fabric login.
 
-Set the two judge values in [your local settings](#point-the-cli-at-a-published-agent).
-For the default `chat_completions` protocol, replace these example values with the
-**full POST URL** and the model ID your server accepts.
+Set the **full POST URL** and the model ID your server accepts in
+[your local settings](#point-the-cli-at-a-published-agent). For example, a Responses
+server might use the following values.
 
 ```dotenv
-FDA_CLI_JUDGE_ENDPOINT=https://llm.example.com/v1/chat/completions
+FDA_CLI_JUDGE_ENDPOINT=https://llm.example.com/v1/responses
 FDA_CLI_JUDGE_MODEL=your-model-id
 ```
 
@@ -175,21 +190,27 @@ use the following settings.
 judge:
   endpoint: ${FDA_CLI_JUDGE_ENDPOINT}
   model: ${FDA_CLI_JUDGE_MODEL}
-  protocol: chat_completions
+  protocol: auto
   api_key_env: FDA_CLI_JUDGE_API_KEY
-  temperature: 0
+  # temperature: null
   json_mode: false
 ```
 
-| Protocol | Example URL | Response text |
+With `protocol: auto` or no protocol setting, the CLI recognises paths ending in
+`/responses` or `/api/chat` and uses `chat_completions` for all other paths.
+Detection ignores trailing slashes. If a gateway uses a different path, set the
+protocol explicitly. The CLI sends requests only to the supplied URL, leaves the
+path intact and never follows redirects. Omit query parameters, credentials and fragments.
+
+| Protocol | Example URL | Text read by the CLI |
 | --- | --- | --- |
-| `chat_completions` (default) | `https://llm.example.com/v1/chat/completions` | `choices[0].message.content` |
+| `responses` | `https://llm.example.com/v1/responses` | Assistant `output_text` parts in `output` |
+| `chat_completions` | `https://llm.example.com/v1/chat/completions` | `choices[0].message.content` |
 | [`ollama`](https://docs.ollama.com/api/chat) | `http://127.0.0.1:11434/api/chat` | `message.content` |
 
-For a local Ollama server, set `protocol: ollama`, supply its chat URL and the name
-of a model available on that server. Both protocols use non-streaming requests.
-Other APIs need a gateway exposing one of these formats. The CLI uses the URL as
-given and never follows redirects. Omit query parameters, credentials and fragments.
+All requests are non-streaming. Responses requests use `input` and set `store: false`.
+The CLI ignores reasoning items. An incomplete or refused judge reply, or one
+without usable assistant text, yields `unclear`.
 
 If the server needs a bearer key, supply it via the environment variable named by
 `api_key_env`. Use the literal variable name in YAML, without `${...}`. A missing or
@@ -197,10 +218,14 @@ empty variable sends no authorization header. Omit `api_key_env` or set it to `n
 to ignore a key in the shell when switching to an unauthenticated server. Use HTTPS
 for remote endpoints. Fabric credentials stay with the agent.
 
-Set `temperature: null` for models that reject a temperature parameter. Scored checks
-request a JSON object in the prompt and validate it against a schema. Enable
-`json_mode: true` to also send the protocol's JSON option if the server supports it.
-The binary judge expects a one-word answer. An unrecognised verdict is `unclear`.
+By default, the CLI omits `temperature` for Responses and sends zero for Chat
+Completions and Ollama. Set `temperature: null` to omit the parameter for any
+protocol, or set a number supported by your model.
+
+Scored checks request a JSON object in the prompt and validate it against a schema.
+If the server supports JSON mode, `json_mode: true` also enables `text.format` for
+Responses, `response_format` for Chat Completions or `format` for Ollama. The
+binary judge still expects a one-word answer. An unrecognised verdict is `unclear`.
 
 When migrating an earlier configuration, replace its judge block with the one above
 and update the variables in `.env`. Historical reports remain readable. Review a new

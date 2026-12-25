@@ -10,8 +10,9 @@ import os
 import re
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from ruamel.yaml import YAML
 
 ENV_PATTERN = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
@@ -61,11 +62,35 @@ class AuthConfig(_Model):
 class JudgeConfig(_Model):
     endpoint: str | None = None
     model: str | None = None
-    protocol: Literal["chat_completions", "ollama"] = "chat_completions"
+    protocol: Literal["auto", "chat_completions", "responses", "ollama"] = "auto"
     api_key_env: str | None = Field(default=None, pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")
     temperature: float | None = Field(default=0.0, allow_inf_nan=False)
     json_mode: bool = False
     prompt_file: str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def resolve_protocol(cls, data: Any) -> Any:
+        """Resolve defaults once so the client, calibration and judge hash agree."""
+        if not isinstance(data, dict):
+            return data
+        values = data.copy()
+        if values.get("protocol", "auto") == "auto":
+            endpoint = values.get("endpoint")
+            try:
+                path = urlsplit(endpoint).path.rstrip("/") if isinstance(endpoint, str) else ""
+            except ValueError:
+                # The transport validates URLs only when a judge is actually needed.
+                path = ""
+            if path.endswith("/responses"):
+                values["protocol"] = "responses"
+            elif path.endswith("/api/chat"):
+                values["protocol"] = "ollama"
+            else:
+                values["protocol"] = "chat_completions"
+        if values["protocol"] == "responses":
+            values.setdefault("temperature", None)
+        return values
 
     @property
     def configured(self) -> bool:

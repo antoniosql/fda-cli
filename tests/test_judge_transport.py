@@ -18,6 +18,41 @@ from fda_cli.results import RunResult
 
 HOSTED = "https://judge.example.com/gateway/v1/chat/completions"
 LOCAL = "http://127.0.0.1:11434/api/chat"
+RESPONSES = "https://judge.example.com/gateway/v1/responses"
+
+
+def response_message(*texts, status="completed"):
+    return {
+        "type": "message",
+        "role": "assistant",
+        "status": status,
+        "content": [{"type": "output_text", "text": text} for text in texts],
+    }
+
+
+@pytest.mark.parametrize(
+    ("url", "expected", "temperature"),
+    [
+        (RESPONSES, "responses", None),
+        (RESPONSES + "/", "responses", None),
+        (LOCAL + "/", "ollama", 0.0),
+        (HOSTED, "chat_completions", 0.0),
+        (RESPONSES + "/proxy", "chat_completions", 0.0),
+        ("https://responses/", "chat_completions", 0.0),
+    ],
+)
+def test_effective_settings(url, expected, temperature):
+    # R32 scenario: Resolve the configured endpoint
+    inferred = JudgeConfig(model="demo", endpoint=url)
+    assert inferred.protocol == expected and inferred.temperature == temperature
+    assert inferred == JudgeConfig(model="demo", endpoint=url, protocol="auto")
+    explicit = JudgeConfig(model="demo", endpoint=url, protocol=expected, temperature=temperature)
+    ctx = EvalContext(judge=LLMJudge(inferred))
+    assert judge_hash(ctx, inferred, []) == judge_hash(ctx, explicit, [])
+    override = JudgeConfig(model="demo", endpoint=url, protocol="chat_completions")
+    assert override.protocol == "chat_completions" and override.temperature == 0
+    if expected != "chat_completions":
+        assert judge_hash(ctx, inferred, []) != judge_hash(ctx, override, [])
 
 
 @pytest.fixture
@@ -64,20 +99,22 @@ def test_missing_settings(setting, no_fabric, write, capsys, monkeypatch):
     assert "judge" in error and "PRIVATE" not in error
 
 
-@pytest.mark.parametrize("protocol", ["chat_completions", "ollama"])
+@pytest.mark.parametrize("protocol", ["chat_completions", "ollama", "responses"])
 def test_calibrate(protocol, tmp_path, write, monkeypatch, no_fabric, mock_judge_http, capsys):
     # R29 scenario: Hosted model with a dedicated credential
     # R29 scenario: Local model without a key
     local = protocol == "ollama"
-    url = LOCAL if local else HOSTED
+    # R32 scenario: Binary and structured checks
+    url = {"ollama": LOCAL, "chat_completions": HOSTED, "responses": RESPONSES}[protocol]
     monkeypatch.setenv("MODEL_NAME", "group/model:latest")
+    monkeypatch.setenv("MODEL_URL", url)
     monkeypatch.delenv("TEST_KEY", raising=False)
     if not local:
         monkeypatch.setenv("TEST_KEY", "dedicated-secret")
     cfg = write(
         "judge.yaml",
         "version: 1\nagents: {}\njudge:\n  model: ${MODEL_NAME}\n"
-        f"  endpoint: {url}\n  protocol: {protocol}\n  api_key_env: TEST_KEY\n",
+        "  endpoint: ${MODEL_URL}\n  protocol: auto\n  api_key_env: TEST_KEY\n",
     )
     labelled = write(
         "review.yaml",
@@ -97,6 +134,19 @@ cases:
             return httpx.Response(
                 200, json={"message": msg, "prompt_eval_count": 8, "eval_count": 2}
             )
+        if protocol == "responses":
+            return httpx.Response(
+                200,
+                json={
+                    "status": "completed",
+                    "output": [
+                        {"type": "reasoning", "summary": []},
+                        {"type": "function_call", "arguments": "no"},
+                        response_message("y", "es"),
+                    ],
+                    "usage": {"total_tokens": 10},
+                },
+            )
         return httpx.Response(
             200, json={"choices": [{"message": msg}], "usage": {"total_tokens": 10}}
         )
@@ -114,7 +164,13 @@ cases:
         assert body["options"] == {"temperature": 0} and "temperature" not in body
     else:
         assert request.headers["authorization"] == "Bearer dedicated-secret"
-        assert body["temperature"] == 0
+        if protocol == "responses":
+            assert body["store"] is False
+            assert not {"temperature", "text", "messages", "response_format"} & body.keys()
+            assert body["input"][0]["role"] == "user"
+            assert "Which?" in body["input"][0]["content"]
+        else:
+            assert body["temperature"] == 0
     results = json.loads((out / "calibration.json").read_text("utf8"))
     assert results["model"] == "group/model:latest" and results["protocol"] == protocol
     assert results["usage"] == {"calls": 1, "tokens": 10}
@@ -126,6 +182,88 @@ cases:
 
 class Score(BaseModel):
     score: int
+
+
+@pytest.mark.parametrize("json_mode", [False, True])
+async def test_responses_settings(json_mode, mock_judge_http):
+    # R32 scenario: Binary and structured checks
+    cfg = JudgeConfig(
+        endpoint=HOSTED, model="demo", protocol="responses", temperature=0.25, json_mode=json_mode
+    )
+
+    def respond(request):
+        assert str(request.url) == HOSTED
+        body = json.loads(request.content)
+        assert body["temperature"] == 0.25
+        assert body["store"] is False and body["stream"] is False
+        assert not {"messages", "response_format", "format"} & body.keys()
+        instruction, prompt = body["input"]
+        assert instruction["role"] == "system" and "JSON" in instruction["content"]
+        assert prompt == {"role": "user", "content": "score"}
+        assert body.get("text") == ({"format": {"type": "json_object"}} if json_mode else None)
+        return httpx.Response(
+            200,
+            json={
+                "status": "completed",
+                "output": [response_message('{"score": 1}')],
+                "usage": {"input_tokens": 6, "output_tokens": 4},
+            },
+        )
+
+    mock_judge_http(respond)
+    judge = LLMJudge(cfg)
+    usage = ModelUsage()
+    token = current_usage.set(usage)
+    try:
+        assert (await judge.structured("score", Score)).score == 1
+        assert usage == ModelUsage(calls=1, tokens=10)
+    finally:
+        current_usage.reset(token)
+        await judge.aclose()
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"status": "incomplete", "output": [response_message("yes")]},
+        {"output": [response_message("no", status="incomplete")]},
+        {
+            "output": [
+                response_message("yes"),
+                dict(response_message(), content=[{"type": "refusal"}]),
+            ]
+        },
+        {"output": [dict(response_message("yes"), role="user")]},
+        {"output": [{"type": "reasoning", "summary": [{"text": "yes"}]}]},
+        {"output": []},
+    ],
+)
+async def test_unusable_output(data, mock_judge_http):
+    # R32 scenario: Incomplete or refused output
+    mock_judge_http(lambda request: httpx.Response(200, json=data))
+    judge = LLMJudge(JudgeConfig(endpoint=RESPONSES, model="demo"))
+    try:
+        assert await judge.grade(query="q", expected="a", actual="a") == ("unclear", "")
+        with pytest.raises(InvalidJudgement):
+            await judge.structured("score", Score)
+    finally:
+        await judge.aclose()
+
+
+@pytest.mark.parametrize(
+    "data",
+    [{"error": {"message": "PRIVATE"}}, {"status": "failed"}, {"choices": []}, {"output": {}}],
+)
+async def test_invalid_responses_envelope(data, mock_judge_http):
+    # R32 scenario: Incomplete or refused output
+    mock_judge_http(lambda request: httpx.Response(200, json=data))
+    judge = LLMJudge(JudgeConfig(endpoint=RESPONSES, model="demo"))
+    try:
+        with pytest.raises(JudgeFailure) as exc:
+            await judge.complete("question")
+        assert "PRIVATE" not in str(exc.value)
+    finally:
+        await judge.aclose()
 
 
 @pytest.mark.parametrize("protocol", ["chat_completions", "ollama"])

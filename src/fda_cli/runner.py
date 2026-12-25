@@ -84,6 +84,7 @@ class Runner:
             status=combine(verdicts),
             latency_s=round(resp.latency_s, 3),
             answer=resp.text,
+            raw_answer=resp.raw_text,
             verdicts=[VerdictRecord(**asdict(v)) for v in verdicts],
         )
 

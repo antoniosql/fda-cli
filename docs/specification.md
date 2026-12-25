@@ -110,7 +110,14 @@ selects critical cases tagged `sales`. Within each filter, any supplied value ca
 **R4 · Published agent over MCP.** The CLI SHALL send each question to the configured endpoint
 using Azure Identity. When the endpoint reports an unpublished agent, stop with code 3 and
 explain the publication prerequisite. An expired token should be renewed and the question
-retried once. Live authentication and token renewal are pending verification.
+retried once. Service principal authentication and token renewal are pending verification.
+
+**R33 · Fabric CSV export notices.** When a separate final notice follows a nonempty
+answer and each filename matches an embedded CSV, the MCP adapter SHALL separate the
+notice before running any assertion or judge. Otherwise preserve the text unchanged.
+Private JSON and JSONL SHALL retain the evaluated `answer` and, when different, the
+original text as `raw_answer`. Exclude attachment contents and metadata. Never include
+`raw_answer` in terminal output, Markdown or JUnit.
 
 **R5 · Repetitions and stability.** The CLI SHALL execute a case `repeat` times and aggregate
 attempts using `all`, `majority` or `any`. A case with two passes and one failure under
@@ -136,11 +143,19 @@ Record the model ID and judge fingerprint with the evaluation.
 **[R29 · Independent judge connection](../openspec/specs/judge-transport/spec.md).**
 The [judge](local-evaluation.md#use-a-judge)
 SHALL use the selected model and exact HTTP endpoint, independently of the Fabric
-identity. Support Chat Completions and native Ollama chat, optional bearer authentication
+identity. Support Responses, Chat Completions and native Ollama chat, optional bearer authentication
 through a named variable, optional temperature and explicit JSON mode for scored checks.
 Use the same connection for the binary judge, refusal fallback, G-Eval, factual correctness
 and calibration. Never store the key or endpoint in results. Include the endpoint,
-model, protocol, effective model settings and prompts in the judge fingerprint.
+model, resolved protocol, effective model settings and prompts in the judge fingerprint.
+
+**R32 · Responses and protocol selection.** With `judge.protocol` omitted or set to
+`auto`, the CLI SHALL recognise `/responses` and `/api/chat` at the end of the URL
+path, ignoring trailing slashes, and otherwise select Chat Completions. An explicit
+protocol overrides detection. Responses requests SHALL use non-streaming `input`,
+`store: false` and, only for scored checks with JSON mode enabled, `text.format`.
+Read completed assistant text independently of reasoning items, count reported tokens
+and return `unclear` for incomplete, refused or unusable judge output.
 
 ### Comparison and thresholds
 
@@ -264,6 +279,8 @@ shows optional judge settings, run limits, thresholds, baseline and report optio
 | Setting | Default |
 | --- | --- |
 | Concurrency, question budget, timeout, retries | 2, 200, 120 seconds, 3 |
+| `judge.protocol`, `judge.json_mode` | `auto`, `false` |
+| `judge.temperature` | Omitted for Responses, 0 for other protocols. Set `null` to omit it for any protocol |
 | `gate.fail_on_critical`, `gate.fail_on_unstable_critical` | `true`, `false` |
 | `gate.max_drop_pp`, `gate.max_new_failures` | 3, 0. Use `null` to disable a relative rule |
 | `baseline.store`, `baseline.path` | `file`, `.fda-cli/baselines`. Legacy `artifact` and `git` values are accepted. External storage is managed by the caller |

@@ -17,9 +17,9 @@ auth:
 judge:
   endpoint: ${FDA_CLI_JUDGE_ENDPOINT}  # full POST URL
   model: ${FDA_CLI_JUDGE_MODEL}
-  protocol: chat_completions         # chat_completions | ollama
+  protocol: auto                     # auto | responses | chat_completions | ollama
   api_key_env: FDA_CLI_JUDGE_API_KEY # optional bearer key, read only if set
-  temperature: 0                     # null omits this option
+  # temperature: null                # omit for any protocol, or set a supported number
   json_mode: false                   # enable if the endpoint supports JSON mode
 
 run:

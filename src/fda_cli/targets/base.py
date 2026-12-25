@@ -21,6 +21,7 @@ class AgentResponse:
     latency_s: float
     steps: tuple[Step, ...] | None = None  # None when the mode cannot see the generated query
     raw: Mapping[str, Any] = field(default_factory=dict)
+    raw_text: str | None = None  # Private evidence only when the evaluated text differs.
 
 
 class TargetError(Exception):

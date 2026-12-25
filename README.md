@@ -6,8 +6,8 @@ Define questions in YAML, check analytical answers, measure how often they vary 
 a new run with one you trust. Run the CLI from your terminal against a **published agent**
 through its MCP endpoint.
 
-**Pre-alpha · v0.1 in development.** The live Fabric integration still needs
-[verification](openspec/changes/add-core-evaluation/tasks.md). The examples use fictional data.
+**Pre-alpha · v0.1 in development.** [Open verification tasks](openspec/changes/add-core-evaluation/tasks.md)
+include service principal access and session recovery. The examples use fictional data.
 
 ## Install
 
@@ -98,8 +98,10 @@ expect:
 
 For answers that need a judge, [choose a hosted or local model](docs/local-evaluation.md#use-a-judge).
 Set `FDA_CLI_JUDGE_ENDPOINT` to the full request URL and `FDA_CLI_JUDGE_MODEL` to the model
-ID. Set `FDA_CLI_JUDGE_API_KEY` only for bearer authentication. The CLI supports Chat
-Completions and native Ollama chat. Calibration runs independently of Fabric sign-in.
+ID. Set `FDA_CLI_JUDGE_API_KEY` only for bearer authentication. The CLI recognises
+Responses (`/responses`) and native Ollama chat (`/api/chat`) by URL and uses Chat
+Completions for other paths. Set `judge.protocol` explicitly for a custom gateway.
+Calibration runs independently of Fabric sign-in.
 
 The [scoring guide](docs/analytical-evaluation.md) covers built-in rubrics for correctness
 and completeness, factual precision, recall and F1. The judge assesses the evidence and
@@ -122,7 +124,9 @@ fda-cli calibrate --env-file .env examples/quickstart/calibration.yaml --config 
 | `baseline update` | Save a reviewed run as the local reference for an agent |
 
 Each completed evaluation writes `results.json`, incremental `results.jsonl`, `report.md`
-and `junit.xml`. **Keep JSON files and baselines private.** They include agent answers.
+and `junit.xml`. **Keep JSON files and baselines private.** They include the evaluated
+`answer` and preserve the original `raw_answer` when the CLI separates a
+[verified CSV export notice](docs/local-evaluation.md#fabric-csv-notices).
 Markdown omits answer excerpts by default and JUnit always omits them.
 
 The `run` exit codes are `0` for thresholds met, `1` for a threshold or budget failure,

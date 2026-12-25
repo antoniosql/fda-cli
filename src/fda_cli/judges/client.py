@@ -1,4 +1,4 @@
-"""Shared async HTTP transport for the configured judge (R29)."""
+"""Shared async HTTP transport for the configured judge (R29, R32)."""
 
 from __future__ import annotations
 
@@ -39,6 +39,36 @@ def _tokens(*counts: Any) -> int | None:
     return None
 
 
+def _responses_text(data: dict[str, Any]) -> str:
+    """Ignore reasoning and tool items. Never score a partial or refused answer."""
+    if data.get("status") == "failed":
+        raise ValueError
+    if data.get("status", "completed") != "completed" or data.get("incomplete_details"):
+        return ""
+    output = data["output"]
+    if not isinstance(output, list):
+        raise ValueError
+    parts = []
+    for item in output:
+        if not isinstance(item, dict):
+            raise ValueError
+        if item.get("type") != "message" or item.get("role") != "assistant":
+            continue
+        if item.get("status", "completed") != "completed":
+            return ""
+        content = item.get("content")
+        if not isinstance(content, list):
+            return ""
+        for part in content:
+            if not isinstance(part, dict) or part.get("type") != "output_text":
+                return ""
+            text = part.get("text")
+            if not isinstance(text, str):
+                return ""
+            parts.append(text)
+    return "".join(parts)
+
+
 class JudgeClient:
     """One explicit target per run. No provider defaults or ambient credentials."""
 
@@ -66,8 +96,13 @@ class JudgeClient:
             )
             messages.append({"role": "system", "content": instruction})
         messages.append({"role": "user", "content": prompt})
-        body: dict[str, Any] = {"model": self.model, "messages": messages, "stream": False}
+        body: dict[str, Any] = {"model": self.model, "stream": False}
         cfg = self._config
+        if cfg.protocol == "responses":
+            body["input"] = messages
+            body["store"] = False
+        else:
+            body["messages"] = messages
         if cfg.protocol == "ollama":
             if cfg.temperature is not None:
                 body["options"] = {"temperature": cfg.temperature}
@@ -77,7 +112,10 @@ class JudgeClient:
             if cfg.temperature is not None:
                 body["temperature"] = cfg.temperature
             if schema and cfg.json_mode:
-                body["response_format"] = {"type": "json_object"}
+                if cfg.protocol == "responses":
+                    body["text"] = {"format": {"type": "json_object"}}
+                else:
+                    body["response_format"] = {"type": "json_object"}
         return body
 
     def _reply(self, response: httpx.Response) -> tuple[str, int | None]:
@@ -89,10 +127,14 @@ class JudgeClient:
                 message = data["message"]
                 tokens = _tokens(data.get("prompt_eval_count"), data.get("eval_count"))
             else:
-                choices = data["choices"]
-                message = choices[0]["message"] if choices else {}
                 usage = data.get("usage")
                 tokens = _tokens(usage.get("total_tokens")) if isinstance(usage, dict) else None
+                if self._config.protocol == "responses":
+                    if isinstance(usage, dict) and "total_tokens" not in usage:
+                        tokens = _tokens(usage.get("input_tokens"), usage.get("output_tokens"))
+                    return _responses_text(data), tokens
+                choices = data["choices"]
+                message = choices[0]["message"] if choices else {}
             content = message.get("content") if isinstance(message, dict) else None
             return content if isinstance(content, str) else "", tokens
         except (ValueError, KeyError, TypeError, IndexError):

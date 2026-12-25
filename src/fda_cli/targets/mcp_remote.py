@@ -17,14 +17,50 @@ from __future__ import annotations
 
 import asyncio
 import random
+import re
 import time
 from collections.abc import Sequence
-from typing import Any
+from typing import TYPE_CHECKING, Any
+from urllib.parse import unquote, urlsplit
 
 from fda_cli.auth import FABRIC_SCOPE
 from fda_cli.targets.base import AgentResponse, TargetError
 
+if TYPE_CHECKING:
+    from mcp.types import CallToolResult
+
 TRANSIENT_STATUS = {408, 429, 500, 502, 503, 504}
+_EXPORT_NOTICE = re.compile(
+    r"(?:\r?\n){2}File\(s\) ([^\r\n]+) were generated as a result of the query\.\s*\Z"
+)
+
+
+def _answer_text(text: str, result: CallToolResult) -> str:
+    """Remove only Fabric's final export paragraph backed by embedded CSV files."""
+    from mcp.types import EmbeddedResource
+
+    notice = _EXPORT_NOTICE.search(text)
+    if not notice or not text[: notice.start()].strip():
+        return text
+
+    attached = set()
+    for block in result.content:
+        if not isinstance(block, EmbeddedResource):
+            continue
+        resource = block.resource
+        if (resource.mime_type or "").partition(";")[0].strip().lower() != "text/csv":
+            continue
+        try:
+            uri = urlsplit(str(resource.uri))
+            name = unquote(uri.path.rsplit("/", 1)[-1], errors="strict")
+        except ValueError:
+            continue
+        if uri.scheme == "file" and name.lower().endswith(".csv"):
+            attached.add(name)
+    names = notice.group(1).split(", ")
+    if not all(name in attached for name in names):
+        return text
+    return text[: notice.start()]
 
 
 def _walk(exc: BaseException) -> list[BaseException]:
@@ -109,8 +145,10 @@ class McpRemoteTarget:
         text = "\n".join(b.text for b in result.content if isinstance(b, types.TextContent))
         if result.is_error:
             raise TargetError(f"agent returned an error: {text[:300]}")
+        answer = _answer_text(text, result)
         return AgentResponse(
-            text=text,
+            text=answer,
+            raw_text=text if answer != text else None,
             latency_s=latency,
             steps=None,  # TODO(spike): map steps if the tool returns the generated query
             raw={"tool": tool.name},

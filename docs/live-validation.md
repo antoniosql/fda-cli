@@ -15,7 +15,7 @@ specified, judge capacity. No CI service, notebook or production data is require
 | User A | Read access to the published agent and the full test source | The same user can ask the **published** version in Fabric and sees 19 orders. |
 | User B | A second reader limited by the source to Spain | A direct count returns 9 orders. An unrestricted query for France returns 0 visible rows. |
 | Application identity | A separate Entra service principal for the application check, allowed by the Fabric tenant and granted the required workspace and source access | Use it only for the application smoke test, with a known visibility profile. |
-| Judge | Approved local or hosted model, a compatible endpoint and enough capacity | The server accepts the selected chat protocol and optional bearer key. The model returns both short verdicts and JSON objects. |
+| Judge | Approved local or hosted model, a compatible endpoint and enough capacity | The server accepts the selected protocol and optional bearer key. The model returns both short verdicts and JSON objects. |
 | People | Agent owner, data owner and somebody who can review answer quality independently | Agree on the snapshot, acceptable answers, decision criteria, budget and who can restore the lab. |
 
 Only the first three rows and a local client are needed for the initial Fabric test.
@@ -154,6 +154,13 @@ in the published Fabric UI under the same identity helps isolate a client proble
 Record time to this first success on a clean machine, targeting under 30 minutes once
 the agent and access are ready.
 
+If Fabric reports that no tables are selected, verify that the table itself is
+selected in the agent, even when all its columns appear checked. Confirm that the
+published version includes that selection. For a format failure, compare the
+attempt's `answer` and `raw_answer` privately. When Fabric supplies a matching
+embedded CSV, the [export notice](local-evaluation.md#fabric-csv-notices) should
+appear only in `raw_answer`. Leave the integer check unchanged.
+
 ### Additional transport checks
 
 Capture the SDK version, advertised tool name, question field, content types and the
@@ -168,6 +175,23 @@ server exposed more. A skipped `query_*` check supplies no evidence. Shared thre
 renewal during a session and resuming long-running MCP tasks require separate SDK
 experiments. Use controlled local transport fixtures for forced 429s, repeated timeouts
 and dropped connections. Do not induce load or revoke production access to trigger them.
+
+### Observed Fabric behaviour
+
+On 2026-12-25, the lab agent returned a text block and an embedded CSV file
+(`file:` URI, `text/csv`) for the order count. The structured response identified
+the artifact and provided a link. The sampled result exposed no generated query
+or steps. Other tools and agent configurations may differ. The
+[synthetic fixture](../tests/fixtures/fabric_csv.json) reproduces the shape without
+the live resource data. The [transport test](../tests/test_mcp_remote.py) replays it
+through MCP tool discovery, execution and evaluation.
+
+All 50 attempts in the core run passed with the original assertions. At concurrency
+four the run took 157 seconds, with a mean latency of 11.15 seconds and p95 of
+16.13 seconds. Retain the lab's 120-second timeout and 15-minute target pending
+measurements on other agents. The six checks on the explanation passed with a
+Responses judge using seven requests. The refusal case passed without a judge call.
+These measurements describe one synthetic snapshot and one user identity.
 
 ## 4. Run the 30-case benchmark as user A
 
@@ -267,11 +291,12 @@ In the same `.env`, set `FDA_CLI_JUDGE_ENDPOINT` to the full POST URL and
 is used only for the agent. Review the [lab configuration](../tests/live/fda-cli.yaml)
 before the pilot.
 
-- Use `protocol: chat_completions` for a URL such as `https://llm.example.com/v1/chat/completions`.
-- Use `protocol: ollama` for [native chat](https://docs.ollama.com/api/chat), e.g.
-  `http://127.0.0.1:11434/api/chat`. Set `api_key_env: null` for a keyless server
-  if the shell still has a judge key.
-- Set `temperature: null` to omit that option. For scored checks, try `json_mode: true`
+- The lab uses `protocol: auto`. An endpoint ending in `/responses` uses Responses
+  and `/api/chat` uses native Ollama chat. Other paths use Chat Completions.
+  Override the protocol for custom paths. Keep the model's full POST URL unchanged.
+- Set `api_key_env: null` for a keyless server if the shell still has a judge key.
+- Responses omits temperature by default. For other protocols, set
+  `temperature: null` to omit that option. For scored checks, try `json_mode: true`
   only if the endpoint supports the protocol's JSON option. Keep these settings fixed
   for the calibration and corresponding live evaluations.
 

@@ -3,11 +3,11 @@
 ## 0. Spike (1 week)
 
 - [ ] 0.1 Query a published test agent over MCP with a user (Azure CLI) and a service principal
-- [ ] 0.2 Record what the MCP tool returns: text only, or steps and the generated query too
+- [x] 0.2 Record the [observed MCP response](../../../docs/live-validation.md#observed-fabric-behaviour), including whether it exposes query steps.
 - [ ] 0.3 Check whether several MCP calls can share a conversation thread (decides R7)
 - [ ] 0.4 Check which results differ for identities with different permissions on the same data
-- [ ] 0.5 Measure mean latency per question; revisit timeouts and the 15-minute target
-- [ ] 0.6 Save anonymised MCP responses as fixtures for contract tests
+- [x] 0.5 Measure mean latency per question and revisit timeouts and the 15-minute target in the [lab](../../../docs/live-validation.md#observed-fabric-behaviour).
+- [x] 0.6 Save a [sanitised CSV-export fixture](../../../tests/fixtures/fabric_csv.json) matching the observed MCP response shape.
 
 ## 1. Suites
 
@@ -22,7 +22,7 @@
 - [x] 2.1 Target protocol and `FakeTarget`
 - [x] 2.2 Runner: concurrency, repeat + policy, budget, fatal errors
 - [x] 2.3 `McpRemoteTarget` first version (MCP SDK 2.x)
-- [ ] 2.4 Contract tests for `McpRemoteTarget` with the spike fixtures (local MCP test server)
+- [ ] 2.4 Exercise a local MCP test server. [SDK replay over a mock HTTP transport](../../../tests/test_mcp_remote.py) already covers the CSV-export response.
 - [ ] 2.5 Reuse one MCP session per run; renew the token when it expires (R4 scenario)
 - [ ] 2.6 Handle long-running MCP task ids after a dropped connection
 

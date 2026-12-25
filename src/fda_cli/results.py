@@ -32,6 +32,7 @@ class Attempt:
     answer: str | None = None  # private evidence in JSON and JSONL
     error: str | None = None
     verdicts: list[VerdictRecord] = field(default_factory=list)
+    raw_answer: str | None = None  # Original text before target-specific cleanup, when changed.
 
 
 @dataclass
