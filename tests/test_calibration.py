@@ -91,6 +91,7 @@ def test_command(quickstart_dir, tmp_path, monkeypatch, capsys, fail):
 
         async def score(self, query, actual, expected):
             if fail:
+                current_usage.get().add(2, None)
                 raise JudgeFailure("judge unavailable")
             seen.append((query, actual, expected))
             current_usage.get().add(2, 25)
@@ -124,6 +125,12 @@ def test_command(quickstart_dir, tmp_path, monkeypatch, capsys, fail):
     assert "Prices increased" not in report
     if fail:
         assert "incomplete" in report
+        assert result["usage"] == {"calls": 3, "tokens": None}
+        failed = result["evaluators"]["geval.correctness"]
+        assert not failed["records"] and failed["summary"]["processed"] == 0
+        assert failed["summary"]["judge_calls"] == 2 and failed["summary"]["tokens"] is None
+        assert "2 judge calls · n/a tokens" in report
+        assert result["evaluators"]["factual_correctness.f1"]["summary"]["judge_calls"] == 0
     else:
         assert result["usage"]["calls"] == 100
         assert len(seen) == 60
@@ -133,3 +140,47 @@ def test_command(quickstart_dir, tmp_path, monkeypatch, capsys, fail):
         ]
         assert all(len(e["records"]) == 20 for e in result["evaluators"].values())
         assert result["evaluators"]["geval.correctness"]["summary"]["false_rejection_rate"] == 1
+
+
+@pytest.mark.parametrize("failed_tokens", [None, 12])
+def test_interrupted_cost_preserves_completed_verdict(
+    failed_tokens, write, tmp_path, monkeypatch, capsys
+):
+    # R28 scenario: Review cost and disagreements privately
+    source = write(
+        "review.yaml",
+        """version: 1
+criterion: Same facts
+evaluators: [{llm_judge: {}}]
+cases:
+  - {id: first, question: Which?, expected_answer: A, answer: A, label: pass}
+  - {id: second, question: Which?, expected_answer: B, answer: A, label: fail}
+""",
+    )
+    config = write("config.yaml", "version: 1\nagents: {}\n")
+
+    class Judge:
+        prompt = "test"
+
+        async def grade(self, *, query, expected, actual, prompt=None):
+            if expected == "B":
+                current_usage.get().add(2, failed_tokens)
+                raise JudgeFailure("judge unavailable")
+            current_usage.get().add(1, 8)
+            return "pass", "SENSITIVE"
+
+    monkeypatch.setattr("fda_cli.cli._build_judge", lambda *a: Judge())
+    args = ["calibrate", str(source), "--config", str(config), "--out", str(tmp_path)]
+    assert main(args) == 3
+    result = json.loads((tmp_path / "calibration.json").read_text("utf8"))
+    entry = result["evaluators"]["llm_judge"]
+    assert [row["id"] for row in entry["records"]] == ["first"]
+    summary = entry["summary"]
+    assert summary["processed"] == summary["decisive"] == summary["matrix"]["pass"]["pass"] == 1
+    assert summary["agreement"] == 1 and summary["human_fail"] == 0
+    tokens = None if failed_tokens is None else 20
+    assert result["usage"] == {"calls": 3, "tokens": tokens}
+    assert summary["judge_calls"] == 3 and summary["tokens"] == tokens
+    report = (tmp_path / "calibration.md").read_text("utf8")
+    assert f"3 judge calls · {tokens if tokens is not None else 'n/a'} tokens" in report
+    assert report in capsys.readouterr().out

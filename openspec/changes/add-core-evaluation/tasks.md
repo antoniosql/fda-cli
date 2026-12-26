@@ -15,15 +15,15 @@
 - [x] 1.2 Loader with file:line errors, duplicate ids and filters (`suite/loader.py`)
 - [x] 1.3 CSV importer (`suite/importer.py`)
 - [x] 1.4 JSON Schema generation (`scripts/gen_schema.py`)
-- [ ] 1.5 `validate` warns about assertions that are v0.2-only (`query_*`)
+- [x] 1.5 `validate` warns about `query_*` assertions and prior turns (R36).
 
 ## 2. Execution
 
 - [x] 2.1 Target protocol and `FakeTarget`
 - [x] 2.2 Runner: concurrency, repeat + policy, budget, fatal errors
 - [x] 2.3 `McpRemoteTarget` first version (MCP SDK 2.x)
-- [ ] 2.4 Exercise a local MCP test server. [SDK replay over a mock HTTP transport](../../../tests/test_mcp_remote.py) already covers the CSV-export response.
-- [ ] 2.5 Reuse one MCP session per run; renew the token when it expires (R4 scenario)
+- [x] 2.4 Exercise the SDK against a [local MCP HTTP server](../../../tests/test_mcp_contract.py) and a [CSV-export fixture](../../../tests/test_mcp_remote.py).
+- [x] 2.5 Share a healthy session per run. Verify token expiry and HTTP 401 renewal against the local server (R4, R35).
 - [ ] 2.6 Handle long-running MCP task ids after a dropped connection
 
 ## 3. Evaluation
@@ -34,7 +34,7 @@
 - [x] 3.4 `max_latency_s`
 - [x] 3.5 `llm_judge` with an independent model connection, unclear on unparseable output
 - [ ] 3.6 Calibrate the judge on at least 20 hand-labelled cases and report agreement using the [shared R28 tasks](../add-evaluation-metrics/tasks.md#5-calibration-r28-shared-with-core-task-36)
-- [ ] 3.7 Refine refusal patterns with real answers from the spike
+- [x] 3.7 Refine English and Spanish refusal detection. Verify a refusal from the published lab agent without invoking a judge (R37).
 
 ## 4. Local baselines and thresholds
 
@@ -56,6 +56,6 @@
 ## 6. Release
 
 - [x] 6.1 Prepare a repeatable suite of at least 30 cases in English on a frozen dataset. See the [validation plan](../../../docs/live-validation.md) and [offline checks](../../../tests/test_live_plan.py).
-- [ ] 6.2 Demo on a published agent: save a baseline, reproduce a regression and verify the fix
+- [x] 6.2 Save a local baseline, reproduce a regression on a published agent and verify the fix. See the [three-run lab results](../../../docs/live-validation.md#observed-regression-and-recovery).
 - [x] 6.3 README quickstart and local evaluation guide in `docs/`
 - [ ] 6.4 Verify the 30-minute quickstart on a fresh machine, finalise package name and publish on PyPI

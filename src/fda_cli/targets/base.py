@@ -27,8 +27,11 @@ class AgentResponse:
 class TargetError(Exception):
     """Raised by a target. `transient` errors are retried by the target itself."""
 
-    def __init__(self, message: str, *, transient: bool = False, fatal: bool = False) -> None:
+    def __init__(
+        self, message: str, *, transient: bool = False, fatal: bool = False, hint: str | None = None
+    ) -> None:
         super().__init__(message)
+        self.hint = hint  # Only static, safe guidance may be shown in the terminal.
         self.transient = transient
         # fatal: no point asking more questions (auth failure, agent not published) -> exit 3
         self.fatal = fatal

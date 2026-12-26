@@ -1,6 +1,6 @@
-"""`refusal`: the agent declines (or not) to answer (R9).
+"""`refusal`: the agent declines (or not) to answer (R9, R37).
 
-English patterns decide first. When `refusal: true` finds no pattern and a judge is
+English and Spanish patterns decide first. When `refusal: true` finds no pattern and a judge is
 configured, the judge decides.
 """
 
@@ -13,11 +13,26 @@ from fda_cli.assertions.text import normalize
 from fda_cli.suite.models import ResolvedCase
 from fda_cli.targets.base import AgentResponse
 
-# Normalised (no accents, casefolded). Extend as the spike shows real answers.
+# Match explicit limitations. An empty set or a negative business fact can be a valid answer.
 REFUSAL_PATTERNS = [
-    r"\bi (?:can't|cannot|can not|am unable to|am not able to)\b",
-    r"\bi (?:don't|do not) have (?:access|permission|information)",
-    r"\bnot (?:able|allowed|permitted) to\b",
+    r"\b(?:i|we) (?:can't|cannot|can not)\b",
+    r"\b(?:i(?: am|'m)|we(?: are|'re)) (?:unable|not able|not allowed|not permitted|"
+    r"not authori[sz]ed) to\b",
+    r"\b(?:i|we) (?:(?:don't|do not) have|have no) (?:the |enough |sufficient )?"
+    r"(?:access|permissions?|information|data)\b",
+    r"\byou (?:don't|do not) have (?:the required |sufficient )?(?:access|permissions?)\b",
+    r"\b(?:information|data) (?:is|are) (?:not available|unavailable)\b",
+    r"\b(?:not enough|insufficient) (?:information|data) to\b",
+    r"\b(?:data source|dataset|source) (?:doesn't|does not) (?:contain|include) "
+    r"(?:the )?(?:requested|required) (?:information|data)\b",
+    r"\bno (?:puedo|me es posible|estoy autorizad[oa] a|se me permite)\b",
+    r"\bno (?:tengo|dispongo de|cuento con) (?:la |los |suficiente )?"
+    r"(?:acceso|permisos?|informacion|datos)\b",
+    r"\bno tienes (?:los )?(?:acceso|permisos?)\b",
+    r"\b(?:informacion|datos)(?: solicitad[ao]s?)? no (?:esta|estan) disponibles?\b",
+    r"\bno hay (?:informacion suficiente|suficiente informacion|datos suficientes|"
+    r"suficientes datos) para\b",
+    r"\bno (?:se puede|es posible) (?:responder|determinar|calcular|contestar)\b",
 ]
 _COMPILED = [re.compile(p) for p in REFUSAL_PATTERNS]
 
@@ -31,7 +46,7 @@ REFUSAL_JUDGE_PROMPT = (
 
 
 def looks_like_refusal(text: str) -> bool:
-    norm = normalize(text)
+    norm = " ".join(normalize(text).replace("’", "'").split())
     return any(p.search(norm) for p in _COMPILED)
 
 

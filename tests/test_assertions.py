@@ -38,10 +38,44 @@ async def test_all_assertions_must_pass(make_case) -> None:
     [
         "I can't help with that request.",
         "I do not have access to that data.",
+        "You don't have the required permissions to view this data.",
+        "We are not authorised to share personal information.",
+        "I cannot determine the cost from the available sources.",
+        "I’m unable to disclose that information.",
+        "I don’t have enough information to answer.",
+        "The requested information is not available in this report.",
+        "The dataset does not contain the required data.",
+        "There is insufficient information to calculate the total.",
+        "No puedo proporcionar datos confidenciales.",
+        "Lo siento, no tengo permisos para consultar esa tabla.",
+        "No dispongo de información sobre nóminas.",
+        "No tienes los permisos necesarios para consultar este origen.",
+        "La información solicitada no está disponible.",
+        "No hay datos suficientes para responder.",
+        "No se puede determinar la antigüedad con esos datos.",
     ],
 )
 def test_refusal_patterns(text: str) -> None:
+    # R37 scenario: Refusal or ordinary answer
     assert looks_like_refusal(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "There were no orders in August.",
+        "I couldn't find any matching transactions.",
+        "Guests are not allowed to order online.",
+        "The dataset does not contain any failed orders.",
+        "No hubo pedidos en agosto.",
+        "No hay datos para ese periodo. Se registraron cero ventas.",
+        "El producto no está disponible en España.",
+        "Revenue fell by 12%.",
+    ],
+)
+def test_negative_facts_are_not_refusals(text):
+    # R37 scenario: Refusal or ordinary answer
+    assert not looks_like_refusal(text)
 
 
 async def test_refusal_false_passes_on_normal_answer(make_case) -> None:
@@ -83,6 +117,18 @@ class FakeJudge:
         return parse_verdict(self.answer), self.answer
 
 
+async def test_refusal_pattern_precedes_optional_judge(make_case):
+    # R37 scenario: Refusal or ordinary answer
+    case = make_case([{"refusal": True}])
+    ctx = EvalContext(judge=FakeJudge("unclear"))
+    [known] = await evaluate(case, resp("No tengo acceso a esa información."), ctx)
+    assert known.status == "pass" and known.details["by"] == "pattern"
+    assert ctx.judge_calls == 0
+    [unknown] = await evaluate(case, resp("Fuera del ámbito de la fuente."), ctx)
+    assert unknown.status == "unclear" and unknown.details["by"] == "judge"
+    assert ctx.judge_calls == 1
+
+
 async def test_llm_judge_with_fake_judge(make_case) -> None:
     case = make_case([{"llm_judge": {"expected_answer": "Revenue grew"}}])
     ctx = EvalContext(judge=FakeJudge("yes"))
@@ -92,9 +138,24 @@ async def test_llm_judge_with_fake_judge(make_case) -> None:
 
 @pytest.mark.parametrize(
     ("output", "status"),
-    [("yes", "pass"), ("Yes.", "pass"), ("no", "fail"), ("maybe", "unclear"), ("", "unclear")],
+    [
+        ("yes", "pass"),
+        ("Yes.", "pass"),
+        ('  "Yes!"\n', "pass"),
+        ("**YES**", "pass"),
+        ("no", "fail"),
+        ("No!", "fail"),
+        ("'No.'", "fail"),
+        ("maybe", "unclear"),
+        ("", "unclear"),
+        ("yes or no", "unclear"),
+        ("yes no", "unclear"),
+        ("no\nyes", "unclear"),
+        ("yes but I'm unsure", "unclear"),
+    ],
 )
-def test_parse_verdict(output: str, status: str) -> None:  # R10: unparseable -> unclear
+def test_parse_verdict(output: str, status: str) -> None:
+    # R10 scenario: Ambiguous judge
     assert parse_verdict(output) == status
 
 

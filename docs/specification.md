@@ -109,8 +109,17 @@ selects critical cases tagged `sales`. Within each filter, any supplied value ca
 
 **R4 · Published agent over MCP.** The CLI SHALL send each question to the configured endpoint
 using Azure Identity. When the endpoint reports an unpublished agent, stop with code 3 and
-explain the publication prerequisite. An expired token should be renewed and the question
-retried once. Service principal authentication and token renewal are pending verification.
+explain the publication prerequisite. Service principal access still needs live verification.
+
+**R35 · Run-scoped MCP transport.** The adapter SHALL initialise and discover tools
+once per healthy session. Concurrent calls and repetitions share that session, each
+sending only its own question. Correlate each reply with its request. Replace the
+session after token expiry. After HTTP 401, reacquire credentials, open a fresh
+session and retry the affected question once, independently of `run.retries`.
+A second 401, a 403 or a 404 stops the run with exit 3. Bound retries on throttling,
+timeouts and connection failures. Keep a healthy session on 429 and replace a
+broken connection. Retrying a question may cause another execution. Resuming
+a server task by ID remains pending in [core task 2.6](../openspec/changes/add-core-evaluation/tasks.md).
 
 **R33 · Fabric CSV export notices.** When a separate final notice follows a nonempty
 answer and each filename matches an embedded CSV, the MCP adapter SHALL separate the
@@ -124,16 +133,27 @@ attempts using `all`, `majority` or `any`. A case with two passes and one failur
 `majority` passes and is flagged as unstable. The report shows the attempt statuses.
 
 **R6 · Budget, concurrency and retries.** The CLI SHALL limit concurrent questions, retry
-transient failures with backoff and respect `Retry-After` on HTTP 429. Once the question
-budget is spent, unstarted cases are marked `not_run` and the run exits with code 1.
-Set the budget to cover all repetitions. Partial repetitions remain a pre-alpha limitation.
+transient failures with backoff and respect `Retry-After` on HTTP 429. An attempt consumes
+one unit of `run.max_questions`. Transport retries and judge calls do not consume this budget.
+
+**R34 · Budgeted repetitions.** The runner SHALL allocate attempts in selected suite
+order before scheduling work. If the budget runs out, keep the completed attempts,
+mark a partially executed case `incomplete` under every policy, mark subsequent cases
+`not_run` and exit 1. This applies even when every case started. An incomplete case
+cannot count as a pass or a fix. Report the shortfall and count only calls started
+in `usage.questions_asked`. On failure or cancellation, stop queued calls, drain
+outstanding work and close the target. Close the target on successful completion too.
 
 ### Evaluation
 
 **R9 · Deterministic assertions.** The CLI SHALL check numeric values, text, patterns,
-refusals and latency locally. A configured judge may resolve an expected refusal if the
-English patterns do not match. The amount `19.968.887,95 €` matches `19968887.95` with
+refusals and latency locally. The amount `19.968.887,95 €` matches `19968887.95` with
 a relative tolerance of `0.001`. A failed assertion fails its attempt.
+
+**R37 · Local refusal recognition.** The CLI SHALL recognise common English and
+Spanish refusals, including unavailable data and access limitations. Zero values,
+empty results and ordinary negative facts alone do not indicate a refusal.
+Only an unmatched `refusal: true` check can fall back to a configured judge.
 
 **R10 · Optional judge.** The CLI SHALL evaluate semantic equivalence with a configured
 model. Prompts must include `{query}`, `{expected_answer}` and `{actual_answer}`. An
@@ -178,6 +198,13 @@ the file. No branch name, remote repository or artifact service is required.
 
 ### Reporting
 
+**R36 · Actionable diagnostics.** Offline `validate` SHALL warn on stderr with
+the suite file and case ID when a valid case contains `query_*` assertions or
+prior `turns`. These warnings leave the exit code at 0. At run time, distinguish
+input, authentication, permissions, transport and tool errors. Identify failed or
+unclear check types and direct the user to private evidence. Exclude credentials,
+answers and raw server errors from diagnostics. Preserve the [CLI exit codes](#cli-contract).
+
 **R15 · Evaluation outputs.** The CLI SHALL display case counts, instability, the threshold
 decision and the report location in the terminal. It SHALL retain completed cases as JSONL
 and save reports and the final evaluation as local files.
@@ -187,7 +214,7 @@ and save reports and the final evaluation as local files.
 | `results.json` | Authoritative run metadata, usage, cases, attempts, answers, assertion verdicts, comparison and original threshold decision |
 | `results.jsonl` | A record per completed case, flushed before the final comparison |
 | `report.md` | Standalone summary with attempts, regressions, fixes, instability and warnings |
-| `junit.xml` | One test per case. Errors and failures are distinguished. Unclear, skipped and unrun cases are reported as skipped |
+| `junit.xml` | One test per case. Errors and failures are distinguished. Report `unclear`, `skipped`, `not_run` and `incomplete` as skipped, with completed/requested attempts for `incomplete` |
 
 `report` renders stored evidence without new questions, credentials or a baseline lookup.
 A saved decision includes its warnings, reasons and comparison rate. Older files without
@@ -239,13 +266,13 @@ The loader uses the Pydantic models and resolves suite defaults before execution
 | `repeat`, `policy` | 1–10 attempts, default 1. The default policy is `majority` |
 | `source` | Optional data source descriptor for diagnostics |
 | `reference_query` | Optional SQL, DAX or KQL metadata. v0.1 does not execute it |
-| `turns` | Reserved for multi-turn evaluation (R7) |
+| `turns` | Reserved for multi-turn evaluation (R7). Prior turns trigger a validation warning and a target error at execution |
 
 | Assertion | Interpretation |
 | --- | --- |
 | `numeric` | Match a normalised number within absolute or relative tolerance. Select `any` or `first` with `pick`, or bind a value with `scope` |
 | `contains`, `not_contains` | Match strings with `all` or `any`, ignoring accents and case by default |
-| `regex` | Search the original answer using a Python regular expression |
+| `regex` | Search the evaluated answer using a Python regular expression |
 | `refusal` | Identify whether the agent declined to answer |
 | `max_latency_s` | Check the measured latency in seconds |
 | `llm_judge` | Compare with `expected_answer`, optionally using a custom prompt |
@@ -254,9 +281,10 @@ The loader uses the Pydantic models and resolves suite defaults before execution
 | `query_contains`, `query_not_contains` | Reserved for generated query steps (R11). Skipped without steps |
 
 The pass rate divides passing cases by cases with status `pass`, `fail` or `error`.
-`unclear`, `not_run` and `skipped` stay visible outside that denominator. An unstable
-case is counted according to its aggregated status. With no decisive cases the rate is
-unavailable. The threshold decision and individual case outcomes serve different purposes.
+`unclear`, `incomplete`, `not_run` and `skipped` stay visible outside that denominator.
+An unstable case is counted according to its aggregated status. With no decisive
+cases the case pass rate is unavailable. The attempt pass rate includes decisive
+attempts from incomplete cases. A perfect attempt pass rate can coexist with exit 1.
 
 ### Minimal configuration
 
@@ -330,9 +358,11 @@ that needs an evaluation decision should use the original `run` exit code or rea
 - Use pytest, Ruff and strict mypy. Target at least 85% coverage in assertions and comparison.
   Test Python 3.11–3.13 on Linux and Windows and verify portability to macOS. Remote evaluation
   should work without Spark and without a Fabric notebook.
-- Test the published endpoint using a user and a service principal. Measure latency, confirm
-  throttling, identify available query steps and conversation context, and record anonymised
-  responses for contract tests. Keep live tests separate from routine offline tests.
+- Test the published endpoint using a user and a service principal. Measure latency,
+  identify available query steps and conversation context, and record anonymised
+  responses for contract tests. Exercise forced throttling, rejected credentials
+  and broken connections on a local HTTP server. Keep live tests separate from
+  routine offline tests.
 - Calibrate the optional judge with at least 20 hand-labelled cases. Track agreement and
   usage. Measure capacity consumption before adjusting the concurrency and budget defaults.
 

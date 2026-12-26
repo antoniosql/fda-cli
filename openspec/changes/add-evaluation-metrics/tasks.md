@@ -27,7 +27,7 @@ Keep live provider checks separate from the offline suite.
 ## 2. Scored assertions and G-Eval (R25)
 
 - [x] 2.1 Add the shared case reference, `geval` model, score contract and preflight checks after selection. Regenerate the schema and test existing CSV and binary judge cases.
-- [ ] 2.2 Verify both built-in rubrics against a live judge endpoint on the supported Python versions. Document compatible settings and verify no unconfigured service is contacted.
+- [x] 2.2 Verify both built-in rubrics against a live judge endpoint on Python 3.11–3.13. Check the destination and document [compatible settings](../../../docs/live-validation.md#exploratory-calibration-on-2026-12-26).
 - [x] 2.3 Implement both versioned rubrics with explicit steps. Capture per-metric requests, usage and elapsed time. Bound judge concurrency and keep Fabric question counts intact.
 - [x] 2.4 Test scoring boundaries, blank answers, invalid output, provider failures and independent failures with a fake scorer. Check deterministic selection without a configured judge.
 
@@ -54,5 +54,5 @@ Keep live provider checks separate from the offline suite.
 ## 6. Acceptance
 
 - [x] 6.1 Reproduce the scoped wrong-year failure, a missing explanation, an unsupported fact and the three-attempt majority example in an offline workflow with fake scorers.
-- [ ] 6.2 Verify the built-in evaluators on the configured service with synthetic data. Record model and evaluator versions, actual request counts and limitations. Verify that deterministic checks work without judge credentials.
+- [x] 6.2 Verify the built-in evaluators on the configured service with synthetic data. Record [versions, usage and limitations](../../../docs/live-validation.md#exploratory-calibration-on-2026-12-26). Verify deterministic checks without judge credentials.
 - [x] 6.3 Update the user guide, command help, quickstart and changelog only for shipped behaviour. Validate schemas, run pytest, Ruff, mypy and strict OpenSpec validation.

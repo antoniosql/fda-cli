@@ -92,6 +92,21 @@ def cmd_validate(args: argparse.Namespace) -> int:
             return exit_codes.CONFIG_ERROR
     if not result.ok:
         return exit_codes.CONFIG_ERROR
+    for case in result.cases:
+        location = f"{case.suite_file} [{case.id}]"
+        queries = sorted({a.kind for a in case.expect if a.kind.startswith("query_")})
+        if queries:
+            print(
+                f"warning: {location} the v0.1 MCP adapter skips {', '.join(queries)}. "
+                "These checks require generated query support (v0.2).",
+                file=sys.stderr,
+            )
+        if case.turns:
+            print(
+                f"warning: {location} turns require multi-turn support (v0.2). "
+                "Remove prior turns to run this case in v0.1.",
+                file=sys.stderr,
+            )
     print(f"OK: {len(result.cases)} cases in {len({c.suite_file for c in result.cases})} files")
     return exit_codes.OK
 
@@ -196,13 +211,28 @@ def cmd_run(args: argparse.Namespace) -> int:
         _err("no cases selected")
         return exit_codes.CONFIG_ERROR
 
+    base_path = (
+        Path(args.baseline)
+        if args.baseline
+        else baseline_file(config_path.parent / cfg.baseline.path, args.agent)
+    )
+    try:
+        baseline = load_baseline(base_path)
+    except (ValueError, KeyError, TypeError, OSError):
+        _err("cannot read baseline. Check the path and supply a version 1 or 2 results.json.")
+        return exit_codes.CONFIG_ERROR
+
     try:
         ctx = _evaluation_context(cfg, loaded.cases)
-        credential = make_credential(cfg.auth.method)
         judge = ctx.judge
     except (ConfigError, OSError, ValueError) as exc:
         _err(str(exc))
         return exit_codes.CONFIG_ERROR
+    try:
+        credential = make_credential(cfg.auth.method)
+    except Exception:
+        _err("cannot initialise Fabric authentication. Check auth.method and identity settings.")
+        return exit_codes.INFRA_ERROR
 
     out_dir = Path(args.out)
     sha, ref = git_context()
@@ -241,17 +271,13 @@ def cmd_run(args: argparse.Namespace) -> int:
     result.usage.judge_calls = ctx.judge_calls
     result.usage.judge_tokens = ctx.usage.tokens
 
+    for hint in sorted(runner.target_hints):
+        _err(hint)
     if result.cases and all(c.status == "error" for c in result.cases):
         result.write(out_dir / "results.json")
-        _err("every case failed with a target error")
+        _err("every case failed with a target error. Inspect the private results.json.")
         return exit_codes.INFRA_ERROR
 
-    base_path = (
-        Path(args.baseline)
-        if args.baseline
-        else baseline_file(config_path.parent / cfg.baseline.path, args.agent)
-    )
-    baseline = load_baseline(base_path)
     classify(result, baseline)
     gate = evaluate_gate(result, baseline, cfg.gate)
     result.gate = gate
@@ -266,6 +292,18 @@ def cmd_run(args: argparse.Namespace) -> int:
     print(f"Pass rate {percentage(gate.pass_rate)} · thresholds {status}")
     for line in metrics_summary(result):
         print(line)
+    for outcome, label in (("fail", "Failed"), ("unclear", "Unclear")):
+        checks = {
+            v.kind
+            for case in result.cases
+            for attempt in case.attempts
+            for v in attempt.verdicts
+            if v.status == outcome
+        }
+        if checks:
+            print(
+                f"  {label} checks: {', '.join(sorted(checks))}. Review attempts in results.json."
+            )
     for reason in gate.reasons:
         print(f"  failed: {reason}")
     for warning in gate.warnings:
@@ -325,7 +363,11 @@ def cmd_baseline_update(args: argparse.Namespace) -> int:
         base_dir = Path(args.config).parent / cfg.baseline.path
     else:
         base_dir = Path(".fda-cli/baselines")
-    target = update_baseline(Path(args.results_from), base_dir)
+    try:
+        target = update_baseline(Path(args.results_from), base_dir)
+    except (OSError, ValueError, TypeError, KeyError):
+        _err("cannot update baseline. Check the results.json file and destination directory.")
+        return exit_codes.CONFIG_ERROR
     print(f"baseline updated: {target}")
     return exit_codes.OK
 

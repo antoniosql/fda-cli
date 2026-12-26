@@ -129,10 +129,17 @@ cases:
 
     def respond(request):
         requests.append(request)
-        msg = {"content": "yes"}
+        msg = {"content": "yes", "refusal": None}
         if local:
             return httpx.Response(
-                200, json={"message": msg, "prompt_eval_count": 8, "eval_count": 2}
+                200,
+                json={
+                    "message": msg,
+                    "done": True,
+                    "done_reason": "stop",
+                    "prompt_eval_count": 8,
+                    "eval_count": 2,
+                },
             )
         if protocol == "responses":
             return httpx.Response(
@@ -147,9 +154,8 @@ cases:
                     "usage": {"total_tokens": 10},
                 },
             )
-        return httpx.Response(
-            200, json={"choices": [{"message": msg}], "usage": {"total_tokens": 10}}
-        )
+        choice = {"message": msg, "finish_reason": "stop"}
+        return httpx.Response(200, json={"choices": [choice], "usage": {"total_tokens": 10}})
 
     mock_judge_http(respond)
     out = tmp_path / "out"
@@ -247,6 +253,44 @@ async def test_unusable_output(data, mock_judge_http):
         with pytest.raises(InvalidJudgement):
             await judge.structured("score", Score)
     finally:
+        await judge.aclose()
+
+
+@pytest.mark.parametrize(
+    ("url", "fields", "refusal"),
+    [
+        (HOSTED, {"finish_reason": "length"}, None),
+        (HOSTED, {"finish_reason": "content_filter"}, None),
+        (HOSTED, {"finish_reason": "stop"}, "declined"),
+        (LOCAL, {"done": False}, None),
+        (LOCAL, {"done": True, "done_reason": "length"}, None),
+    ],
+)
+async def test_partial_chat_content(url, fields, refusal, mock_judge_http):
+    # R29 scenario: Service isolation
+    # R32 scenario: Incomplete or refused output
+    replies = iter(["yes", '{"score": 1}'])
+
+    def respond(request):
+        message = {"content": next(replies), "refusal": refusal}
+        envelope = {**fields, "message": message}
+        if url == LOCAL:
+            data = {**envelope, "prompt_eval_count": 8, "eval_count": 2}
+        else:
+            data = {"choices": [envelope], "usage": {"total_tokens": 10}}
+        return httpx.Response(200, json=data)
+
+    mock_judge_http(respond)
+    judge = LLMJudge(JudgeConfig(endpoint=url, model="demo"))
+    usage = ModelUsage()
+    token = current_usage.set(usage)
+    try:
+        assert await judge.grade(query="q", expected="a", actual="a") == ("unclear", "")
+        with pytest.raises(InvalidJudgement):
+            await judge.structured("score", Score)
+        assert usage == ModelUsage(calls=2, tokens=20)
+    finally:
+        current_usage.reset(token)
         await judge.aclose()
 
 

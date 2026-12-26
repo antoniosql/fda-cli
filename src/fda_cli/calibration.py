@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+import time
 from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any
 
 from fda_cli.assertions import EvalContext, evaluate
 from fda_cli.config import JudgeConfig
+from fda_cli.judge_usage import JudgeFailure, ModelUsage
 from fda_cli.metrics import fingerprint, judge_hash, ratio
 from fda_cli.reporters.summary import rate
 from fda_cli.suite.calibration import CalibrationSet
@@ -18,16 +20,20 @@ from fda_cli.targets import AgentResponse
 LABELS = ("pass", "fail", "unclear")
 
 
-def summarise(records: list[dict[str, Any]]) -> dict[str, Any]:
+def summarise(
+    records: list[dict[str, Any]], *, interrupted: tuple[ModelUsage, float] | None = None
+) -> dict[str, Any]:
     matrix = {label: dict.fromkeys(LABELS, 0) for label in LABELS}
-    calls = 0
-    tokens = []
+    usage = ModelUsage()
     seconds = 0.0
+    if interrupted is not None:
+        # A failed request incurs usage without contributing a verdict to the matrix.
+        failed, seconds = interrupted
+        usage.add(failed.calls, failed.tokens)
     for row in records:
         matrix[row["label"]][row["status"]] += 1
         details = row["details"]
-        calls += details.get("judge_calls", 0)
-        tokens.append(details.get("tokens"))
+        usage.add(details.get("judge_calls", 0), details.get("tokens"))
         seconds += details.get("elapsed_s", 0)
     positive, negative = matrix["pass"], matrix["fail"]
     good, bad = sum(positive.values()), sum(negative.values())
@@ -42,8 +48,8 @@ def summarise(records: list[dict[str, Any]]) -> dict[str, Any]:
         "coverage": ratio(decisive - positive["unclear"] - negative["unclear"], decisive),
         "false_acceptance_rate": ratio(negative["pass"], bad),
         "false_rejection_rate": ratio(positive["fail"], good),
-        "judge_calls": calls,
-        "tokens": sum(tokens) if None not in tokens else None,
+        "judge_calls": usage.calls,
+        "tokens": usage.tokens,
         "elapsed_s": round(seconds, 6),
     }
 
@@ -119,20 +125,31 @@ async def calibrate(
         "evaluators": entries,
     }
     out.mkdir(parents=True, exist_ok=True)
+    interrupted: dict[str, tuple[ModelUsage, float]] = {}
     try:
         for record, case in zip(dataset.cases, cases, strict=True):
             record_ctx = replace(ctx, factual_rates={})
             for spec, assertion in zip(dataset.evaluators, case.expect, strict=True):
-                [verdict] = await evaluate(
-                    replace(case, expect=(assertion,)), AgentResponse(record.answer, 0), record_ctx
-                )
+                record_ctx.usage = ModelUsage()
+                started = time.perf_counter()
+                try:
+                    [verdict] = await evaluate(
+                        replace(case, expect=(assertion,)),
+                        AgentResponse(record.answer, 0),
+                        record_ctx,
+                    )
+                except JudgeFailure:
+                    interrupted[spec.name] = (record_ctx.usage, time.perf_counter() - started)
+                    raise
+                finally:
+                    ctx.usage.add(record_ctx.usage.calls, record_ctx.usage.tokens)
                 entries[spec.name]["records"].append(
                     {"id": record.id, "label": record.label, **asdict(verdict)}
                 )
         result["complete"] = True
     finally:
-        for entry in entries.values():
-            entry["summary"] = summarise(entry["records"])
+        for name, entry in entries.items():
+            entry["summary"] = summarise(entry["records"], interrupted=interrupted.get(name))
         result["usage"] = asdict(ctx.usage)
         report = render(result)
         (out / "calibration.json").write_text(

@@ -18,6 +18,12 @@ def classify(current: RunResult, baseline: RunResult | None) -> None:
     compatible, _ = comparable(current, baseline)
     for case in current.cases:
         before = previous.get(case.id)
+        if case.status == "incomplete":
+            case.baseline_status = "incomplete"
+            case.deltas_pp = {}
+            continue
+        if before and before.status == "incomplete":
+            before = None
         case.deltas_pp = changes(case.metrics, before.metrics) if before and compatible else {}
         if case.unstable:
             case.baseline_status = "unstable"
@@ -73,6 +79,12 @@ def evaluate_gate(current: RunResult, baseline: RunResult | None, cfg: GateConfi
     not_run = [c.id for c in current.cases if c.status == "not_run"]
     if not_run:
         out.reasons.append(f"budget exhausted: {len(not_run)} cases not run")
+    for case in current.cases:
+        if case.status == "incomplete":
+            out.reasons.append(
+                f"budget exhausted: {case.id} incomplete "
+                f"({len(case.attempts)}/{case.repeat} attempts). Increase run.max_questions."
+            )
 
     if ok_to_compare and baseline is not None:
         out.baseline_pass_rate = baseline.pass_rate

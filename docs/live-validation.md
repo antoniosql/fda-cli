@@ -169,12 +169,24 @@ authorised diagnostic client with synthetic data. Capture only the response stru
 needed for an anonymised contract fixture. Exclude HTTP headers, credentials, tenant
 IDs and raw business data. Check connection setup, tool discovery and tool invocation.
 
-The [adapter](../src/fda_cli/targets/mcp_remote.py) currently opens a session per question,
-reads text and latency and sets `steps=None`. Normal results cannot settle whether the
-server exposed more. A skipped `query_*` check supplies no evidence. Shared threads,
-renewal during a session and resuming long-running MCP tasks require separate SDK
-experiments. Use controlled local transport fixtures for forced 429s, repeated timeouts
-and dropped connections. Do not induce load or revoke production access to trigger them.
+The [adapter](../src/fda_cli/targets/mcp_remote.py) shares a healthy MCP session for
+the run and discovers the tool once per session. Check the counts of `initialize`,
+`tools/list` and `tools/call` separately. Each tool call should contain only the
+current question. This verifies the client's request shape. Server-side context
+isolation remains unverified. A skipped `query_*` check supplies no evidence about
+the generated query. Conversation threads and resuming tasks by ID remain open.
+
+Exercise failure paths with the [local HTTP MCP server](../tests/test_mcp_contract.py)
+in a development environment. The tests simulate overlapping requests, initial
+and repeated 401s, 403, 404, 429 with `Retry-After`, timeouts, malformed replies
+and dropped connections. Verify that a 401 allows one token reacquisition and
+session replacement even when transient retries are disabled. A 429 should retain
+a healthy session during the wait. Keep these tests offline. Never induce load
+or revoke production access to trigger failures.
+
+```powershell
+python -m pytest tests/test_mcp_contract.py tests/test_budget.py tests/test_diagnostics.py tests/test_validate_warnings.py
+```
 
 ### Observed Fabric behaviour
 
@@ -186,12 +198,21 @@ or steps. Other tools and agent configurations may differ. The
 the live resource data. The [transport test](../tests/test_mcp_remote.py) replays it
 through MCP tool discovery, execution and evaluation.
 
-All 50 attempts in the core run passed with the original assertions. At concurrency
-four the run took 157 seconds, with a mean latency of 11.15 seconds and p95 of
-16.13 seconds. Retain the lab's 120-second timeout and 15-minute target pending
-measurements on other agents. The six checks on the explanation passed with a
-Responses judge using seven requests. The refusal case passed without a judge call.
-These measurements describe one synthetic snapshot and one user identity.
+The following runs used the same synthetic snapshot and original assertions at
+concurrency four. Both met the 15-minute target.
+
+| Date | MCP session use | Passing attempts | Elapsed | Mean latency | p95 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 2026-12-25 | One per question | 50/50 | 157 s | 11.15 s | 16.13 s |
+| 2026-12-26 | One per run | 50/50 | 134.2 s | 10.42 s | 15.21 s |
+
+On 2026-12-26 all 30 cases passed. The core run recorded one `initialize`, one
+`tools/list` and 50 `tools/call` requests. Each request carried only its own
+question. The separate refusal case passed without a judge call. The earlier
+explanation pilot passed all six checks with seven Responses judge requests.
+Other changes in service load could account for the difference between the two runs.
+Retain the 120-second timeout and repeat the measurements under
+comparable service load before adjusting defaults.
 
 ## 4. Run the 30-case benchmark as user A
 
@@ -226,9 +247,9 @@ if ($times.Count -gt 0) {
 ```
 
 Record elapsed time separately from successful MCP latency. This nearest-rank p95
-excludes attempts without latency. Record their count too. The adapter times session
-setup and tool calls on the successful request. Wall time also includes token acquisition,
-retries, backoff and CLI work. Compare the project target of 50 attempts in under
+excludes attempts without latency. Record their count too. MCP latency includes
+waiting for session readiness and the successful tool call. Wall time also includes
+earlier failed requests, backoff and CLI work. Compare the project target of 50 attempts in under
 15 minutes at concurrency four. Record throttling, capacity utilisation and other
 workloads during the interval. Do not report a speedup from four-way concurrency
 without a separate serial run on the same cases.
@@ -317,7 +338,8 @@ boundary case asks about unavailable payroll data. Verify that no amount was inv
 ### Human review and calibration
 
 Create a blind review copy of the [20-record draft](../examples/quickstart/calibration.yaml).
-This leaves the checked-in proposal intact. Give the reviewer just the new file.
+Remove the suggested labels and replace descriptive IDs that could reveal the intended
+decision. Give the reviewer only the new file. Keep its IDs stable for subsequent runs.
 
 ```powershell
 $review = "$runDir/reviewed.yaml"
@@ -325,7 +347,15 @@ if (Test-Path -LiteralPath $review) { throw 'Review copy already exists' }
 $draft = Get-Content -Raw -Encoding utf8 examples/quickstart/calibration.yaml
 $pattern = '(?m)^    label: (pass|fail|unclear)[ \t]*(?=\r?$)'
 if ([regex]::Matches($draft, $pattern).Count -ne 20) { throw 'Check the draft format' }
-Set-Content -LiteralPath $review -Encoding utf8 -Value ($draft -replace $pattern, '    label:')
+$blind = $draft -replace $pattern, '    label:'
+$ids = '(?m)^  - id: [^\r\n]+'
+$counter = @{ i = 0 }
+$blind = [regex]::Replace($blind, $ids, {
+    $counter.i++
+    '  - id: c{0:D2}' -f $counter.i
+})
+if ($counter.i -ne 20) { throw 'Check the draft IDs' }
+Set-Content -LiteralPath $review -Encoding utf8 -Value $blind
 ```
 
 1. Have a reviewer fill each blank label with `pass`, `fail` or `unclear` from the question,
@@ -361,40 +391,116 @@ negatives is `1 - 0.05^(1/n)`. It is about 26% at ten and below 5% at 59. Repeat
 the same answers measures judge variability without increasing the number of distinct
 negative examples.
 
+### Exploratory calibration on 2026-12-26
+
+The installed CLI (`0.1.0.dev0`, Python 3.13.14) replayed the 20 synthetic records
+against `gpt-5-mini` using Responses, with temperature omitted and JSON mode off.
+The benchmark used the default binary prompt, G-Eval v1 and factual correctness v1.
+These results measure agreement with **proposed labels pending independent review**.
+The 18 decisive labels comprise eight passes and ten failures. The two ambiguous
+references stay in the matrices and are excluded from the denominators below.
+
+| Evaluator | Agreement | Coverage | False accepts | False rejects | Calls | Tokens |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Binary | 17/18 | 18/18 | 1/10 | 0/8 | 20 | 4,064 |
+| G-Eval correctness ≥ 0.90 | 18/18 | 18/18 | 0/10 | 0/8 | 20 | 12,116 |
+| Factual F1 ≥ 0.85 | 16/18 | 16/18 | 0/10 | 0/8 | 78 | 36,647 |
+
+Factual F1 abstained on two decisive records. Its lower coverage outweighed its
+reduction in false accepts for agreement on this draft. The correctness rubric
+matched all decisive labels, but returned a decisive verdict on both ambiguous
+references. Keep the thresholds fixed until independent review and a fresh sample.
+The 60 verdicts used 118 requests and 52,827 tokens in 323.89 seconds. These are
+usage counts. Monetary cost depends on the deployment's billing terms.
+
+Separate compatibility checks replayed a single synthetic paraphrase on Python
+3.11.14, 3.12.16 and 3.13.14. Each produced six passes across the binary check,
+both G-Eval rubrics and all three factual modes. Each took seven calls, with F1
+reusing precision and recall. Together they used 21 requests and 22,105 tokens.
+The checks allowed only the configured judge URL and blocked Fabric authentication
+and target creation. The [offline lab test](../tests/test_live_plan.py) also covers
+the 50 deterministic attempts with zero judge calls.
+
 ## 7. Demonstrate regression and recovery
 
-Keep A immutable. Use a disposable agent and a reversible change approved by its owner.
-For example, temporarily tell the lab agent to use the previous year's total only for
-the unfiltered annual revenue question. Record the original instructions before the
-change. Republish, check the published version and run B with the same user A, dataset,
-checks and settings. If the change does not cause a wrong answer, record the experiment
-as inconclusive. Never edit expected answers to force a regression.
+Use one disposable published agent for all three runs. If using a copy, create it
+**before A** and check its published settings, source and table selection against the
+original. Record A's configuration so it can be restored. Keep A immutable and save
+the reviewed reference in a separate directory for this experiment.
 
 ```powershell
-$baseline = "$runDir/a/results.json"
-Get-FileHash $baseline
+if ($exitA -ne 0 -or $a.cases.Count -ne 30 -or $a.metrics.counts.pass -ne 50) {
+    throw 'Review A before saving a reference'
+}
+$hashA = (Get-FileHash "$runDir/a/results.json").Hash
+$baseline = "$runDir/baselines/sales.json"
+if (Test-Path -LiteralPath $baseline) { throw 'Use a new run directory' }
+fda-cli baseline update --from "$runDir/a/results.json" --dir "$runDir/baselines"
+if ($LASTEXITCODE -ne 0 -or (Get-FileHash $baseline).Hash -ne $hashA) {
+    throw 'The saved reference must match A'
+}
+```
+
+Apply a reversible change approved by the owner. For example, use the previous
+calendar year's total only for the unfiltered 2025 annual revenue question, keeping
+the requested year as the reporting label. Keep the expected figures out of the
+instructions. Republish, verify the published change and run B with the same identity,
+data, questions and assertions. If the change does not cause a wrong answer, record
+the experiment as inconclusive. Never edit expected answers to force a regression.
+
+```powershell
 fda-cli run --env-file .env @full --baseline $baseline --out "$runDir/b"
 $exitB = $LASTEXITCODE
 ```
 
 Expect exit 1 and `revenue-2025` in `gate.regressions` if all three changed answers
-fail. If the agent alternates correct and incorrect answers, examine `unstable` instead.
-Restore and republish the original agent even if B failed to run. Check the restored
-version and compare C with the original A.
+fail. Inspect the private numeric verdicts. For this defect, each should show
+`value_mismatch` and the previous year's amount in EUR. A missing year or unit can
+also fail the check. If the agent alternates correct and incorrect answers, examine
+`unstable` instead. Restore and republish the lab copy's saved configuration even if
+B failed to run. Check that the published settings match A before comparing C with A.
 
 ```powershell
 fda-cli run --env-file .env @full --baseline $baseline --out "$runDir/c"
 $exitC = $LASTEXITCODE
-Get-FileHash $baseline
+if ((Get-FileHash $baseline).Hash -ne $hashA -or
+    (Get-FileHash "$runDir/a/results.json").Hash -ne $hashA) {
+    throw 'The original result or baseline changed'
+}
 fda-cli report "$runDir/c/results.json" --out "$runDir/replayed.md"
 Get-FileHash "$runDir/c/report.md", "$runDir/replayed.md"
 ```
 
 C should match A under the same settings. Expect exit 0, no regressions, no unplanned
 warnings, unchanged A and identical Markdown hashes. Comparing C with A gives
-`still_passing` for a restored case. To demonstrate the `fixed` label against B, use
-the offline test or explicitly run the restored lab agent against B as a separate
-50-attempt comparison. The `report` command preserves the original decision.
+`still_passing` for a restored case. To check for `fixed` against B offline, load
+fresh copies of the saved C and B results with `RunResult.read`, then call
+[`classify(c, b)`](../src/fda_cli/baseline.py) in memory. Keep the saved C result
+intact. The `report` command always reproduces its original decision.
+
+### Observed regression and recovery
+
+On 2026-12-26 the installed CLI ran against one temporary published copy of the
+lab agent. All three runs used the same user, source, 30 questions, checks and
+concurrency of four. Only the copy's instructions changed for B.
+
+| Run | Reference | Cases passed | Attempts passed | Exit | Elapsed |
+| --- | --- | ---: | ---: | ---: | ---: |
+| A · Original settings | None | 30/30 | 50/50 | 0 | 146.5 s |
+| B · Previous-year rule | A | 29/30 | 47/50 | 1 | 130.7 s |
+| C · Restored settings | A | 30/30 | 50/50 | 0 | 133.4 s |
+
+Only `revenue-2025` regressed. All three attempts in B returned the previous year's
+total and failed with `value_mismatch`. The verdicts agreed on every repetition,
+including the wrong ones. B failed the critical-case rule, the zero-regression
+limit and the pass-rate threshold with a drop of 3.33 percentage points.
+
+C matched A on all 30 cases. Comparing C with B in memory classified only
+`revenue-2025` as `fixed`. Independent checks against the frozen CSV found just
+the three intended discrepancies across 150 attempts. There were no judge calls.
+The baseline stayed unchanged and all six Markdown and JUnit reports reproduced
+byte for byte. The temporary copy was removed and the original definition verified
+unchanged. This exercise covers one identity and one synthetic dataset.
 
 ## Budget and sign-off
 
@@ -413,7 +519,9 @@ runs. For valid, nonempty answers, budget one request per binary check or rubric
 and two per direction of factual evaluation. F1 uses both directions. Precision,
 recall and F1 together reuse the same four requests per answer. The draft uses six
 requests per record. Retries, empty answers and invalid output change the count.
-`max_questions` limits scheduled Fabric attempts per run. It does not cap MCP retries,
+`run.max_questions` limits scheduled Fabric attempts per run. The lab budget of 50
+covers all core repetitions. Check for zero `metrics.unstarted` and no `incomplete`
+or `not_run` cases before considering a baseline. The budget does not cap MCP retries,
 model calls or spend. Agree a resource budget and stop after the pilot if projected usage
 exceeds it. Record actual calls, available tokens and service-side metering. Unknown
 token usage is not zero cost.
@@ -440,7 +548,7 @@ redacted summaries. Retain the original evidence before retrying.
 
 | Symptom | First check |
 | --- | --- |
-| Exit 2 | Suite file and line, unresolved variables, environment file, judge URL and model ID |
-| Exit 3 or no final JSON | Authentication, workspace and agent IDs, publication, service availability, model support and any completed JSONL records |
-| Exit 1 | Inspect `gate.reasons`, planned attempts, restrictions and individual verdicts |
+| Exit 2 | Check YAML syntax, the baseline file, environment variables, judge URL and model ID |
+| Exit 3 or no final JSON | Follow the [diagnostic guidance](local-evaluation.md#diagnose-a-run) for identity, permissions, publication or service errors. Inspect any completed JSONL records. |
+| Exit 1 | Inspect `gate.reasons`, planned and completed attempts, restrictions and individual verdicts |
 | Exit 0 with gaps | Inspect `unclear`, `skipped`, per-attempt failures, comparability warnings and missing evidence explicitly |

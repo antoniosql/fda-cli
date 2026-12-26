@@ -6,6 +6,9 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and s
 
 ### Added
 
+- Offline `validate` warnings identify cases with unsupported query checks or
+  prior turns. Runtime diagnostics distinguish configuration, access, Fabric
+  service and assertion failures without quoting server errors.
 - Scoped numeric checks with explicit labels, periods, units and optional locale.
 - Built-in `geval` and `factual_correctness` checks with explicit thresholds.
   Factual precision, recall and F1 reuse the evidence for each answer. Recalibrate
@@ -24,6 +27,12 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and s
 
 ### Changed
 
+- Concurrent requests and repetitions share one healthy MCP session per run.
+  The CLI discovers tools once per session and sends only the current question.
+  A 401 triggers one credential renewal and retry, separate from transient retries.
+  On 429 the CLI retains a healthy session while waiting to retry.
+- Local refusal checks recognise common English and Spanish expressions of
+  missing data or permissions. A configured judge can resolve unmatched expected refusals.
 - The [judge connection](docs/local-evaluation.md#use-a-judge) now works with hosted
   or local Responses, Chat Completions and native Ollama endpoints. The default
   `protocol: auto` uses the full URL to select a request format. An explicit protocol
@@ -46,6 +55,14 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and s
 
 ### Fixed
 
+- Ambiguous binary verdicts and truncated or refused chat replies produce
+  `unclear`. Interrupted calibrations include the failed check's requests and
+  retries in the evaluator's usage without adding a verdict.
+- The runner reserves repetitions in suite order. Cases cut short by the budget
+  retain their attempts as `incomplete`, stay outside the case pass rate and appear as
+  skipped in JUnit. A budget shortfall always fails the run, including when every
+  case started. The runner stops queued work after a fatal failure and closes
+  the target on completion, failure or cancellation.
 - A verified Fabric CSV export notice no longer changes format checks, numeric
   parsing or judge inputs. Private JSON and JSONL retain the original text as
   `raw_answer` when it differs from the evaluated `answer`.

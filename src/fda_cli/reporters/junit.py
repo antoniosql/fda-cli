@@ -8,6 +8,8 @@ from pathlib import Path
 from fda_cli.reporters.summary import check_summary
 from fda_cli.results import RunResult
 
+SKIPPED = ("skipped", "not_run", "unclear", "incomplete")
+
 
 def render(result: RunResult) -> str:
     suite = ET.Element(
@@ -16,7 +18,7 @@ def render(result: RunResult) -> str:
         tests=str(len(result.cases)),
         failures=str(result.count("fail")),
         errors=str(result.count("error")),
-        skipped=str(result.count("skipped") + result.count("not_run") + result.count("unclear")),
+        skipped=str(sum(result.count(status) for status in SKIPPED)),
     )
     for c in result.cases:
         latencies = [a.latency_s for a in c.attempts if a.latency_s is not None]
@@ -31,7 +33,10 @@ def render(result: RunResult) -> str:
             ET.SubElement(tc, "failure", message=check_summary(c)[:500] or "assertion failed")
         elif c.status == "error":
             ET.SubElement(tc, "error", message="target error")
-        elif c.status in ("skipped", "not_run", "unclear"):
-            ET.SubElement(tc, "skipped", message=c.status)
+        elif c.status in SKIPPED:
+            reason: str = c.status
+            if c.status == "incomplete":
+                reason += f" ({len(c.attempts)}/{c.repeat} attempts)"
+            ET.SubElement(tc, "skipped", message=reason)
     ET.indent(suite)
     return ET.tostring(suite, encoding="unicode", xml_declaration=True) + "\n"

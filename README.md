@@ -7,7 +7,7 @@ a new run with one you trust. Run the CLI from your terminal against a **publish
 through its MCP endpoint.
 
 **Pre-alpha · v0.1 in development.** [Open verification tasks](openspec/changes/add-core-evaluation/tasks.md)
-include service principal access and session recovery. The examples use fictional data.
+include service principal access and resuming long-running tasks. The examples use fictional data.
 
 ## Install
 
@@ -69,8 +69,10 @@ this first test. If the variables are already set in your shell, omit `--env-fil
 fda-cli run --env-file .env --config examples/quickstart/fda-cli.yaml --agent sales --env local --tags kpi --out out/first
 ```
 
-The `kpi` case uses numeric and latency checks. The full suite also checks refusals and
-includes an optional LLM judge that requires [additional configuration](docs/local-evaluation.md#use-a-judge).
+The `kpi` case uses numeric and latency checks. The CLI reuses a healthy MCP session
+across questions and sends each question without prior turns. The full suite also
+checks refusals and includes an optional LLM judge that requires
+[additional configuration](docs/local-evaluation.md#use-a-judge).
 
 Open `out/first/report.md` to inspect the attempts. Once you have reviewed a run, you can
 save it as a reference and repeat the same test after changing the published agent.
@@ -116,7 +118,7 @@ fda-cli calibrate --env-file .env examples/quickstart/calibration.yaml --config 
 
 | Command | Purpose |
 | --- | --- |
-| `validate` | Check configuration and suites offline, with file and line diagnostics |
+| `validate` | Check files offline and warn about unsupported query checks or prior turns |
 | `import` | Convert a CSV containing `question` and `expected_answer` into YAML |
 | `run` | Evaluate selected cases and apply configured thresholds |
 | `calibrate` | Compare judges against a local labelled file without asking Fabric |
@@ -128,6 +130,10 @@ and `junit.xml`. **Keep JSON files and baselines private.** They include the eva
 `answer` and preserve the original `raw_answer` when the CLI separates a
 [verified CSV export notice](docs/local-evaluation.md#fabric-csv-notices).
 Markdown omits answer excerpts by default and JUnit always omits them.
+
+Set `run.max_questions` high enough for every selected repetition. A case that
+receives only two of three attempts is `incomplete` even if both pass. A budget
+shortfall makes the run exit 1. See [attempt budgets and recovery](docs/local-evaluation.md#attempt-budgets-and-recovery).
 
 The `run` exit codes are `0` for thresholds met, `1` for a threshold or budget failure,
 `2` for invalid configuration or input and `3` for an infrastructure failure.

@@ -1,4 +1,4 @@
-"""Runner: concurrency, repetitions, policies and budget (R5, R6)."""
+"""Runner: concurrency, repetitions, policies and budget (R5, R6, R34)."""
 
 from __future__ import annotations
 
@@ -57,27 +57,23 @@ class Runner:
         self._ctx = ctx
         self._sem = asyncio.Semaphore(concurrency)
         self._budget = max_questions
-        self._lock = asyncio.Lock()
-        self._fatal: TargetError | None = None
+        self._stopped = False
         self._on_case_done = on_case_done
         self.questions_asked = 0
-
-    async def _take_budget(self) -> bool:
-        async with self._lock:
-            if self._fatal is not None or self.questions_asked >= self._budget:
-                return False
-            self.questions_asked += 1
-            return True
+        self.target_hints: set[str] = set()
 
     async def _attempt(self, case: ResolvedCase) -> Attempt | None:
-        if not await self._take_budget():
-            return None
         async with self._sem:
+            if self._stopped:
+                return None
+            self.questions_asked += 1
             try:
                 resp = await self._target.ask(case.question, case.turns)
             except TargetError as exc:
+                if exc.hint:
+                    self.target_hints.add(exc.hint)
                 if exc.fatal:
-                    self._fatal = exc
+                    raise FatalTargetError(exc.hint or str(exc)) from exc
                 return Attempt(status="error", error=str(exc))
         verdicts = await evaluate(case, resp, self._ctx)
         return Attempt(
@@ -88,13 +84,25 @@ class Runner:
             verdicts=[VerdictRecord(**asdict(v)) for v in verdicts],
         )
 
-    async def _run_case(self, case: ResolvedCase) -> CaseResult:
+    async def _run_case(self, case: ResolvedCase, allocated: int) -> CaseResult:
         attempts: list[Attempt] = []
-        for _ in range(case.repeat):
-            attempt = await self._attempt(case)
-            if attempt is None:
-                break
-            attempts.append(attempt)
+        try:
+            for _ in range(allocated):
+                attempt = await self._attempt(case)
+                if attempt is None:
+                    break
+                attempts.append(attempt)
+        except BaseException as exc:
+            # Stop queued calls immediately, before the parent cancels sibling tasks.
+            self._stopped = True
+            if isinstance(exc, FatalTargetError):
+                attempts.append(Attempt(status="error", error=str(exc)))
+            if attempts:
+                self._record(case, attempts)
+            raise
+        return self._record(case, attempts)
+
+    def _record(self, case: ResolvedCase, attempts: list[Attempt]) -> CaseResult:
         statuses = [a.status for a in attempts]
         result = CaseResult(
             id=case.id,
@@ -110,7 +118,11 @@ class Runner:
                 a.geval or a.factual_correctness or (a.numeric and a.numeric.scope)
                 for a in case.expect
             ),
-            status=aggregate(statuses, case.policy),  # no attempts -> not_run (budget)
+            status=(
+                "incomplete"
+                if 0 < len(attempts) < case.repeat
+                else aggregate(statuses, case.policy)
+            ),
             unstable=len({s for s in statuses if s in ("pass", "fail")}) > 1,
             attempts=attempts,
         )
@@ -119,7 +131,20 @@ class Runner:
         return result
 
     async def run(self, cases: Sequence[ResolvedCase]) -> list[CaseResult]:
-        results = await asyncio.gather(*(self._run_case(c) for c in cases))
-        if self._fatal is not None:
-            raise FatalTargetError(str(self._fatal))
-        return list(results)
+        # Reserve each case's repetitions in order, independently of response timing.
+        remaining = self._budget
+        tasks: list[asyncio.Task[CaseResult]] = []
+        try:
+            for case in cases:
+                allocated = min(case.repeat, remaining)
+                remaining -= allocated
+                tasks.append(asyncio.create_task(self._run_case(case, allocated)))
+            return list(await asyncio.gather(*tasks))
+        except BaseException:
+            # gather propagates a single failure while siblings may still be using the target.
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            raise
+        finally:
+            await self._target.aclose()

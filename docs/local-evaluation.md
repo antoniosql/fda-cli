@@ -83,7 +83,7 @@ total for a closed reporting period. Give the case a stable ID for future compar
 | Required text | `contains: ["online", "revenue"]` | Both strings occur, ignoring accents and case by default |
 | Excluded text | `not_contains: {values: ["A", "B"], mode: any}` | Neither string may occur |
 | A pattern | `regex: '(?i)Q4 2025'` | Python regular expression with explicit case folding |
-| A refusal | `refusal: true` | English patterns first, then a configured judge if needed |
+| A refusal | `refusal: true` | English and Spanish patterns first, then a configured judge if needed |
 | Response time | `max_latency_s: 60` | The measured response arrives within 60 seconds |
 
 `numeric` accepts European and US number formats. By default any matching number can pass.
@@ -91,9 +91,20 @@ Use [scoped numeric checks](analytical-evaluation.md#bind-an-amount-to-its-conte
 the same answer includes several periods, markets or units. A scoped check requires the
 requested labels and amount in one statement. `pick` is available only on unscoped checks.
 
+The local refusal check recognises statements about missing information or access,
+such as “I don't have permission” and “No tengo acceso”. An answer of zero orders
+or a decrease in sales is an ordinary result. Only `refusal: true` with no matching
+pattern can invoke a configured judge. Check the verdict's `details.by` field in
+private JSON to distinguish `pattern` from `judge`.
+
 The example's `reference_query` records how the expected value was obtained. **The CLI
-does not execute that SQL.** The current MCP adapter returns text without the generated
-query. A `query_*` assertion is skipped when query steps are unavailable.
+does not execute that SQL.** Offline `validate` identifies the suite file and case ID
+for two compatibility warnings. A valid suite still exits 0.
+
+- The v0.1 MCP adapter skips `query_contains` and `query_not_contains` because
+  generated query steps are unavailable. Keep a check on the answer itself.
+- A nonempty `turns` list requires conversation support. Remove prior turns and
+  make the question self-contained to avoid a target error when running it.
 
 ### Fabric CSV notices
 
@@ -121,8 +132,45 @@ to a local agent definition or a draft becomes testable over MCP only after you 
 the intended version using your usual process.
 
 Use `--tags` and `--severity` together to narrow the selection. For example,
-`--tags sales --severity critical` selects critical sales cases. The default concurrency is 2. Allow
-enough `run.max_questions` for the sum of all selected `repeat` values.
+`--tags sales --severity critical` selects critical sales cases. The default concurrency is 2.
+
+### Attempt budgets and recovery
+
+Set `run.max_questions` to at least the sum of the selected `repeat` values. The CLI
+reserves attempts in suite order before running questions concurrently. Suppose
+you select cases requiring three, three and one attempts and set the budget to five.
+The first case gets three attempts, the second is `incomplete` with two attempts
+and the last is `not_run`. The run exits 1 even if all five answers pass. Increasing
+concurrency cannot make up the shortfall.
+
+Inspect `metrics.planned`, `metrics.started` and `metrics.unstarted` in the private
+results. The budget counts question attempts. Network retries and judge requests
+can add calls and cost. The CLI reuses a healthy MCP session for overlapping
+requests and repetitions, discovers the tool once per session and sends only the
+current question. It closes the session when the run ends.
+
+When Fabric returns 401, the CLI requests a token again, opens a new session and
+retries the question once, even with `run.retries: 0`. Temporary failures such as
+throttling, timeouts and dropped connections use `run.retries` with backoff and
+honour `Retry-After`. On 429 the CLI keeps a healthy session while it waits.
+A retry can execute the question again.
+
+### Diagnose a run
+
+| Symptom | Next check |
+| --- | --- |
+| Exit 2 | Check YAML syntax, the baseline file and the selected environment. Uncomment required IDs in the file supplied to `--env-file`. |
+| Repeated 401 or credential failure | Verify `auth.method` and the active identity. For CLI authentication, sign in with `az login`. |
+| 403 or 404 | For 403 check the caller's access to the agent and data. For 404 check the workspace and agent IDs and publication. |
+| Inactive capacity or no selected tables | Check workspace capacity and the published agent's table selection. |
+| 429, timeout or transport error | Reduce `run.concurrency`, check connectivity and capacity, and review `run.timeout_s`. |
+| Failed or unclear checks | Inspect the listed check types, `gate.reasons` and the individual attempts in `results.json` privately. |
+
+Fatal service failures stop the run with exit 3. Queued work stops, and the CLI
+closes the target after outstanding workers finish or cancel. A final report may
+be missing. Inspect any records in `results.jsonl` before retrying. When every
+case ends in a target error, the CLI writes `results.json` and exits 3. In a mixed
+run, individual errors remain visible and the thresholds determine the exit code.
 
 ## Compare two runs
 
@@ -148,7 +196,9 @@ reads the reference on future runs. Updating it again replaces that copy.
 ### Interpret the decision
 
 - The pass rate divides passing cases by cases with status `pass`, `fail` or `error`.
-  Inspect `unclear`, `skipped` and `not_run` separately. An unstable case can still pass.
+  Inspect `unclear`, `skipped`, `incomplete` and `not_run` separately. An unstable
+  case can still pass. An incomplete case cannot pass or count as a fix under
+  any policy. Its decisive attempts still contribute to the attempt pass rate.
 - Without a baseline, absolute rules such as a failed critical case still apply. A
   noncritical failure can appear in the report while the thresholds pass.
 - With a comparable baseline, `gate.max_new_failures` limits regressions and
@@ -161,7 +211,9 @@ reads the reference on future runs. Updating it again replaces that copy.
   invalidates relative thresholds. Rotating a key alone leaves the comparison intact.
 
 Use `report` to revisit the stored decision without contacting Fabric. Older files without
-a recorded decision show it as unavailable. JUnit describes individual case outcomes.
+a recorded decision show it as unavailable. JUnit reports `unclear`, `skipped`,
+`incomplete` and `not_run` as skipped. For an incomplete case the skip message
+includes the attempt count. Use the original run exit code for the overall decision.
 
 ```sh
 fda-cli report out/second/results.json --format md

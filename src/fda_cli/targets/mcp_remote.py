@@ -8,9 +8,8 @@ Facts from Microsoft's docs (Dec 2026, preview):
 
 Written against the MCP Python SDK 2.x (`streamable_http_client` + `create_mcp_http_client`).
 
-TODO(spike): confirm whether the tool returns the generated query (steps), whether calls can
-share a thread (R7), handle long-running task ids, and reuse one MCP session per run instead of
-one per question.
+Successful calls share a transport session. Each request carries only its own question.
+Explicit conversation threads (R7) and resuming long-running tasks remain separate work.
 """
 
 from __future__ import annotations
@@ -20,10 +19,11 @@ import random
 import re
 import time
 from collections.abc import Sequence
+from email.utils import parsedate_to_datetime
 from typing import TYPE_CHECKING, Any
 from urllib.parse import unquote, urlsplit
 
-from fda_cli.auth import FABRIC_SCOPE
+from fda_cli.targets._mcp_session import McpSession
 from fda_cli.targets.base import AgentResponse, TargetError
 
 if TYPE_CHECKING:
@@ -85,8 +85,13 @@ def _retry_after(exc: BaseException) -> float | None:
     for e in _walk(exc):
         headers = getattr(getattr(e, "response", None), "headers", None)
         value = headers.get("Retry-After") if headers is not None else None
-        if value and str(value).isdigit():
-            return float(value)
+        if value is not None:
+            if str(value).isascii() and str(value).isdigit():
+                return float(value)
+            try:
+                return max(0.0, parsedate_to_datetime(str(value)).timestamp() - time.time())
+            except (TypeError, ValueError, OverflowError, OSError):
+                continue
     return None
 
 
@@ -97,6 +102,70 @@ def _is_transport_error(exc: BaseException) -> bool:
         for e in _walk(exc)
         for cls in type(e).__mro__
     )
+
+
+def _fabric_failure(text: str) -> TargetError:
+    """Classify known Fabric errors without copying the server payload into results."""
+    message = text.casefold()
+    if "capacity" in message and any(
+        word in message for word in ("not active", "notactive", "inactive", "paused")
+    ):
+        return TargetError(
+            "Fabric capacity is inactive. Check the workspace capacity before retrying.",
+            fatal=True,
+        )
+    if "no tables are selected" in message:
+        return TargetError(
+            "Select a table in the Fabric data source and republish the agent.", fatal=True
+        )
+    if "not published" in message or "unpublished" in message:
+        return TargetError("Publish the Fabric agent before testing its MCP endpoint.", fatal=True)
+    hint = "Fabric tool error. Check the published agent, data sources and permissions."
+    return TargetError(hint, hint=hint)
+
+
+def _diagnose(exc: Exception, status: int | None) -> TargetError:
+    """Translate transport and SDK failures into safe messages. Never echo server text."""
+    from mcp import types
+    from mcp.shared.exceptions import MCPError
+
+    causes = _walk(exc)
+    for cause in causes:
+        if isinstance(cause, TargetError):
+            return cause
+    if status == 401:
+        return TargetError(
+            "Fabric authentication failed after token renewal (401). Check the active identity.",
+            fatal=True,
+        )
+    if status == 403:
+        return TargetError(
+            "Fabric access denied (403). Verify permissions on the agent and its data sources.",
+            fatal=True,
+        )
+    if status == 404:
+        return TargetError(
+            "Fabric agent not found (404). Verify workspace and agent IDs and publish the agent.",
+            fatal=True,
+        )
+    rpc_errors = [cause for cause in causes if isinstance(cause, MCPError)]
+    codes = {cause.code for cause in rpc_errors}
+    transient = True
+    if status == 429:
+        hint = "Fabric throttled requests (429). Reduce run.concurrency or retry later."
+    elif status is not None:
+        transient = status in TRANSIENT_STATUS
+        hint = f"Fabric MCP returned HTTP {status}. Check the endpoint and service availability."
+    elif types.REQUEST_TIMEOUT in codes or any(isinstance(c, TimeoutError) for c in causes):
+        hint = "Fabric MCP timed out. Check capacity and run.timeout_s."
+    elif types.CONNECTION_CLOSED in codes or _is_transport_error(exc):
+        hint = "Fabric MCP connection interrupted. Check connectivity and retry."
+    elif rpc_errors and types.PARSE_ERROR not in codes:
+        return _fabric_failure(rpc_errors[0].message)
+    else:
+        transient = False
+        hint = "Invalid Fabric MCP response. Check the endpoint and tool contract."
+    return TargetError(hint, transient=transient, hint=hint)
 
 
 class McpRemoteTarget:
@@ -112,80 +181,69 @@ class McpRemoteTarget:
         self._credential = credential
         self._timeout_s = timeout_s
         self._retries = retries
+        self._current: McpSession | None = None
 
-    async def _headers(self) -> dict[str, str]:
-        token = await asyncio.to_thread(self._credential.get_token, FABRIC_SCOPE)
-        return {"Authorization": f"Bearer {token.token}"}
+    async def _call_once(self, session: McpSession, question: str) -> AgentResponse:
+        from mcp.types import TextContent
 
-    async def _call_once(self, question: str) -> AgentResponse:
-        from mcp import ClientSession, types
-        from mcp.client.streamable_http import (  # type: ignore[attr-defined]
-            create_mcp_http_client,
-            streamable_http_client,
-        )
-
-        http_client = create_mcp_http_client(headers=await self._headers())
         started = time.perf_counter()
-        async with (
-            http_client,
-            streamable_http_client(self.url, http_client=http_client) as (read, write),
-            ClientSession(read, write, read_timeout_seconds=self._timeout_s) as session,
-        ):
-            await session.initialize()
-            tools = (await session.list_tools()).tools
-            if not tools:
-                raise TargetError("the MCP endpoint exposes no tools", fatal=True)
-            tool = tools[0]
-            props = (tool.input_schema or {}).get("properties") or {}
-            arg_name = next(iter(props), "question")  # docs: first input property
-            result = await session.call_tool(tool.name, {arg_name: question})
-        latency = time.perf_counter() - started
-        if not isinstance(result, types.CallToolResult):
-            raise TargetError(f"unexpected MCP result type: {type(result).__name__}")
-        text = "\n".join(b.text for b in result.content if isinstance(b, types.TextContent))
+        async with asyncio.timeout(self._timeout_s):
+            result = await session.call(question)
+        elapsed = time.perf_counter() - started
+        text = "\n".join(b.text for b in result.content if isinstance(b, TextContent))
         if result.is_error:
-            raise TargetError(f"agent returned an error: {text[:300]}")
+            raise _fabric_failure(text)
         answer = _answer_text(text, result)
         return AgentResponse(
             text=answer,
             raw_text=text if answer != text else None,
-            latency_s=latency,
-            steps=None,  # TODO(spike): map steps if the tool returns the generated query
-            raw={"tool": tool.name},
+            latency_s=elapsed,
+            raw={"tool": session.tool},
         )
 
     async def ask(self, question: str, history: Sequence[str] = ()) -> AgentResponse:
         if history:
-            raise TargetError("multi-turn cases need R7 (v0.2, pending spike)")
-        attempt = 0
+            hint = "Remove prior turns. Multi-turn cases need conversation support (v0.2)."
+            raise TargetError(hint, hint=hint)
+
+        renewed = False
+        retries = 0
         while True:
+            # Reserve the session before yielding control to another caller.
+            old = self._current
+            if old is not None and old.usable:
+                session = old
+            else:
+                session = self._current = McpSession(self.url, self._credential, self._timeout_s)
+            session.active += 1
             try:
-                return await asyncio.wait_for(self._call_once(question), self._timeout_s + 10)
-            except TargetError:
-                raise
+                if old is not None and old is not session and not old.active:
+                    await old.close()
+                return await self._call_once(session, question)
             except Exception as exc:
-                error: BaseException = exc
                 status = _status_of(exc)
-                if status in (401, 403):
-                    raise TargetError(
-                        f"authentication or permission error ({status}) calling {self.url}",
-                        fatal=True,
-                    ) from exc
-                if status == 404:
-                    raise TargetError(
-                        "agent not found or not published: publish it before testing (R4)",
-                        fatal=True,
-                    ) from exc
-                transient = (
-                    isinstance(exc, TimeoutError)
-                    or status in TRANSIENT_STATUS
-                    or _is_transport_error(exc)
-                )
-            if not transient or attempt >= self._retries:
-                raise TargetError(f"{type(error).__name__}: {error}", transient=transient)
-            delay = _retry_after(error) or min(2**attempt + random.random(), 30)
-            attempt += 1
-            await asyncio.sleep(delay)
+                failure = _diagnose(exc, status)
+                # A throttled request doesn't invalidate a healthy connection.
+                if self._current is session and (
+                    status == 401 or (failure.transient and status != 429)
+                ):
+                    self._current = None
+                if status == 401 and not renewed:
+                    renewed = True
+                    continue
+                if not failure.transient or retries >= self._retries:
+                    raise failure from None
+                delay = _retry_after(exc)
+            finally:
+                session.active -= 1
+                if not session.active and self._current is not session:
+                    await session.close()
+            await asyncio.sleep(
+                delay if delay is not None else min(2**retries + random.random(), 30)
+            )
+            retries += 1
 
     async def aclose(self) -> None:
-        return None
+        session, self._current = self._current, None
+        if session is not None:
+            await session.close()

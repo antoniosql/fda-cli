@@ -13,7 +13,7 @@ from typing import Any, Literal
 from fda_cli import __version__
 from fda_cli.metrics import case_metrics, run_metrics
 
-CaseStatus = Literal["pass", "fail", "unclear", "error", "not_run", "skipped"]
+CaseStatus = Literal["pass", "fail", "unclear", "error", "not_run", "skipped", "incomplete"]
 SCHEMA_VERSION = 2
 
 
@@ -130,6 +130,10 @@ class RunResult:
             raise ValueError("unsupported results schema")
         cases = []
         for c in data.get("cases", []):
+            if not isinstance(c, dict) or not all(
+                isinstance(a, dict) for a in c.get("attempts", [])
+            ):
+                raise ValueError("invalid case or attempt in results")
             attempts = [
                 Attempt(
                     **{k: v for k, v in a.items() if k != "verdicts"},

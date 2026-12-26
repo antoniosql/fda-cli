@@ -153,8 +153,9 @@ Three failures give perfect agreement and zero passes.
 ## Calibrate against reviewed answers
 
 The [draft set](../examples/quickstart/calibration.yaml) contains 20 synthetic English
-and Spanish records with proposed labels. Have a reviewer assign or verify each label
-against a common criterion before using it as evidence. Keep this file outside agent
+and Spanish records with proposed labels. Have a reviewer assign each label against
+a common criterion using a [blind copy](live-validation.md#human-review-and-calibration)
+before using it as evidence. Keep this file outside agent
 suite directories. The [calibration schema](../schema/calibration.v1.json) describes it.
 
 From the repository root, configure the [judge](local-evaluation.md#use-a-judge)
@@ -179,5 +180,7 @@ abstention reduces both. False acceptance measures human failures the judge pass
 False rejection measures human passes it failed. Human abstentions remain visible
 in the matrix. Missing classes yield unavailable rates. A completed comparison exits
 0 regardless of agreement. A service failure exits 3 and marks partial evidence
-incomplete. Compare costs and disagreements before selecting a judge. Test any
+incomplete. Usage includes requests and retries for the interrupted check. A failed
+request adds no verdict to the matrix. Missing token counts appear as `n/a`.
+Compare costs and disagreements before selecting a judge. Test any
 threshold tuned here on fresh reviewed records.

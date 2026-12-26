@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from ruamel.yaml import YAML
+from ruamel.yaml.error import YAMLError
 
 ENV_PATTERN = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 MCP_URL_TEMPLATE = (
@@ -46,7 +47,7 @@ class Environment(_Model):
         return [
             name
             for name, value in self.model_dump().items()
-            if isinstance(value, str) and ENV_PATTERN.search(value)
+            if isinstance(value, str) and (not value.strip() or ENV_PATTERN.search(value))
         ]
 
 
@@ -143,8 +144,18 @@ class Config(_Model):
         missing = environment.unresolved()
         if missing:
             raise ConfigError(
-                f"unresolved environment variables in {agent}.{env}: {', '.join(missing)}"
+                f"missing or unresolved settings in {agent}.{env}: {', '.join(missing)}. "
+                "Check the environment variables or uncomment them in the file supplied "
+                "with --env-file."
             )
+        try:
+            url = urlsplit(environment.endpoint)
+            valid = url.scheme in {"http", "https"} and url.hostname and url.username is None
+            _ = url.port
+        except ValueError:
+            valid = False
+        if not valid or any(ch.isspace() for ch in environment.endpoint):
+            raise ConfigError(f"invalid MCP endpoint in {agent}.{env}. Check the URL and IDs.")
         return environment
 
 
@@ -161,7 +172,16 @@ def expand_env(value: Any) -> Any:
 def load_config(path: Path) -> Config:
     if not path.exists():
         raise ConfigError(f"configuration file not found: {path}")
-    raw = YAML(typ="safe").load(path.read_text(encoding="utf-8"))
+    try:
+        raw = YAML(typ="safe").load(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError) as exc:
+        raise ConfigError(f"{path}: cannot read UTF-8 configuration") from exc
+    except YAMLError as exc:
+        line = getattr(getattr(exc, "problem_mark", None), "line", None)
+        where = f"{path}:{line + 1}" if line is not None else str(path)
+        raise ConfigError(
+            f"{where}: invalid configuration YAML. Check indentation and syntax."
+        ) from None
     judge = raw.get("judge") if isinstance(raw, dict) else None
     if isinstance(judge, dict) and "${" in str(judge.get("api_key_env")):
         raise ConfigError("judge.api_key_env must name a variable, without ${...}")

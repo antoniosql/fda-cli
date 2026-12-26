@@ -124,8 +124,10 @@ class JudgeClient:
             if not isinstance(data, dict) or data.get("error"):
                 raise ValueError
             if self._config.protocol == "ollama":
-                message = data["message"]
                 tokens = _tokens(data.get("prompt_eval_count"), data.get("eval_count"))
+                if data.get("done") is False or data.get("done_reason") == "length":
+                    return "", tokens
+                message = data["message"]
             else:
                 usage = data.get("usage")
                 tokens = _tokens(usage.get("total_tokens")) if isinstance(usage, dict) else None
@@ -134,8 +136,17 @@ class JudgeClient:
                         tokens = _tokens(usage.get("input_tokens"), usage.get("output_tokens"))
                     return _responses_text(data), tokens
                 choices = data["choices"]
-                message = choices[0]["message"] if choices else {}
-            content = message.get("content") if isinstance(message, dict) else None
+                if not choices:
+                    return "", tokens
+                choice = choices[0]
+                if not isinstance(choice, dict):
+                    raise ValueError
+                if choice.get("finish_reason") in ("length", "content_filter"):
+                    return "", tokens
+                message = choice["message"]
+            if not isinstance(message, dict) or message.get("refusal"):
+                return "", tokens
+            content = message.get("content")
             return content if isinstance(content, str) else "", tokens
         except (ValueError, KeyError, TypeError, IndexError):
             raise JudgeFailure(

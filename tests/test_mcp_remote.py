@@ -1,6 +1,7 @@
 """Transport error mapping and an offline replay through the MCP SDK."""
 
 import json
+from email.utils import formatdate
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -35,6 +36,16 @@ def test_status_found_inside_exception_group() -> None:
     group = ExceptionGroup("tg", [ValueError("x"), FakeHTTPStatusError(429, {"Retry-After": "7"})])
     assert _status_of(group) == 429
     assert _retry_after(group) == 7.0
+
+
+def test_retry_after_http_date(monkeypatch: pytest.MonkeyPatch) -> None:
+    # R35 scenario: Temporary transport failures
+    now = 1_800_000_000
+    monkeypatch.setattr("fda_cli.targets.mcp_remote.time", SimpleNamespace(time=lambda: now))
+    for offset, delay in [(7, 7), (-1, 0)]:
+        header = formatdate(now + offset, usegmt=True)
+        assert _retry_after(FakeHTTPStatusError(429, {"Retry-After": header})) == delay
+    assert _retry_after(FakeHTTPStatusError(429, {"Retry-After": "invalid"})) is None
 
 
 def test_transport_error_detected_by_name() -> None:

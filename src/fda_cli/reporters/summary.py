@@ -11,7 +11,7 @@ def percentage(value: float | None) -> str:
 
 def case_counts(result: RunResult) -> str:
     counts = [f"{result.count(s)} {s}" for s in ("pass", "fail", "error", "unclear")]
-    for status in ("skipped", "not_run"):
+    for status in ("skipped", "incomplete", "not_run"):
         if count := result.count(status):
             counts.append(f"{count} {status}")
     counts.append(f"{sum(c.unstable for c in result.cases)} unstable")
@@ -21,6 +21,8 @@ def case_counts(result: RunResult) -> str:
 def check_summary(case: CaseResult, *, details: bool = False) -> str:
     """Raw reasons can contain extracted values, judge replies or target error text."""
     issues = []
+    if case.status == "incomplete":
+        issues.append(f"{len(case.attempts)}/{case.repeat} attempts completed")
     for attempt in case.attempts:
         if attempt.error:
             issues.append(attempt.error if details else "target error")

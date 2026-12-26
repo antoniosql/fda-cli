@@ -10,6 +10,8 @@ Implemented capabilities with archived changes.
   environment files.
 - [Fabric answer handling (R33)](fabric-answers/spec.md) separates verified export
   notices from the answer and preserves private evidence.
+- [Evaluation run reliability (R34–R37)](run-reliability/spec.md) covers attempt
+  budgets, MCP session recovery, diagnostics and local refusal checks.
 
 The [core evaluation](../changes/add-core-evaluation/proposal.md) and
 [metrics](../changes/add-evaluation-metrics/proposal.md) changes are still active.

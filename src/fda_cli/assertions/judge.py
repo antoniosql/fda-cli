@@ -34,11 +34,10 @@ def validate_prompt(prompt: str) -> None:
 
 
 def parse_verdict(output: str) -> Status:
-    words = output.strip().strip(".!*\"' ").lower().split()
-    first = words[0] if words else ""
-    if first == "yes":
+    verdict = output.strip().strip(".!*\"' ").lower()
+    if verdict == "yes":
         return "pass"
-    if first == "no":
+    if verdict == "no":
         return "fail"
     return "unclear"
 
