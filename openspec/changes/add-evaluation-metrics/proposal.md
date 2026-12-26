@@ -9,7 +9,8 @@ We also need to know how often an automated judge accepts an answer a reviewer w
 ## What Changes
 
 Extend [core evaluation](../add-core-evaluation/proposal.md) with five capabilities
-for v0.1. Local verification uses simulated model responses. Live validation is pending.
+for v0.1. Local tests use simulated model responses. The [live validation guide](../../../docs/live-validation.md#human-reviewed-calibration-v1)
+records the checks with a configured model and the human-reviewed comparison.
 
 | ID | User question | Behaviour |
 | --- | --- | --- |

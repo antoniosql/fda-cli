@@ -1,0 +1,18 @@
+version: 1
+agents:
+  sales:
+    suites: tests/agents/sales
+    environments:
+      local:
+        workspace_id: ${FDA_CLI_WORKSPACE_ID}
+        data_agent_id: ${FDA_CLI_SALES_AGENT_ID}
+
+# Sign in with az login before running the suite.
+auth:
+  method: cli
+
+# These settings are only needed if you add checks that use a judge.
+judge:
+  endpoint: ${FDA_CLI_JUDGE_ENDPOINT}
+  model: ${FDA_CLI_JUDGE_MODEL}
+  api_key_env: FDA_CLI_JUDGE_API_KEY

@@ -44,7 +44,11 @@ The [metrics change](../openspec/changes/add-evaluation-metrics/proposal.md) and
 - Compare paraphrases and languages. Explore follow-up questions if the endpoint preserves
   context (R7) and generated-query checks when the execution mode exposes steps (R11).
 - Compare representative identities and row-level security contexts without mixing their
-  baselines. Measure response time distributions and variation across attempts.
+  baselines. Automate the comparison of identical questions under distinct identities.
+  Verify a successful restricted read against the expected source-level visibility.
+- Resume long-running MCP tasks by server-issued ID after a dropped connection where
+  supported. Verify that recovery does not submit the same question twice.
+- Measure response time distributions and variation across attempts.
 
 **Demonstration.** Show an incorrect ranking, a figure under the wrong table header and
 a case where two phrasings of the same question produce inconsistent answers.

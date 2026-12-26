@@ -2,10 +2,13 @@
 
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and semantic versioning.
 
-## [Unreleased]
+## [0.1.0rc1] - 2026-12-26
 
 ### Added
 
+- `fda-cli init [directory]` creates a configuration, environment template and
+  first deterministic case offline from the installed package. It preserves
+  existing files and requires no checkout.
 - Offline `validate` warnings identify cases with unsupported query checks or
   prior turns. Runtime diagnostics distinguish configuration, access, Fabric
   service and assertion failures without quoting server errors.
@@ -17,8 +20,8 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and s
   Variables already in the shell take precedence.
 - Attempt pass rates, agreement on repeated verdicts and scoped figures, and judge usage.
 - `calibrate` replays labelled answers, reports agreement and error rates, and saves
-  a private record of disagreements. The example labels still need human review.
-
+  a private record of disagreements. See the [20 reviewed lab records](docs/live-validation.md#human-reviewed-calibration-v1)
+  for agreement and cost measurements. Review the example labels for your own data.
 - YAML validation, CSV import, deterministic assertions and an optional judge compatible
   with Microsoft's `critic_prompt`.
 - Repeated evaluations, stability flags, question budgets and configurable thresholds.
@@ -47,7 +50,6 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and s
   fingerprint. Review a fresh baseline for comparisons with the new judge.
 - New evaluations use result schema 2. Version 1 results remain readable. Changing a
   scoped or scored check invalidates relative comparisons for that run.
-
 - The CLI now presents case counts, instability and thresholds in the terminal. Use
   `baseline update` to select a local reference or `run --baseline` for one comparison.
 - The `fabric` extra no longer includes `fabric-cicd`. Existing workflows can invoke
@@ -55,6 +57,9 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and s
 
 ### Fixed
 
+- Explicit `service_principal` authentication requires application credentials
+  with a client secret or certificate. Missing credentials stop the run before
+  it contacts Fabric. A user password cannot substitute for application credentials.
 - Ambiguous binary verdicts and truncated or refused chat replies produce
   `unclear`. Interrupted calibrations include the failed check's requests and
   retries in the evaluator's usage without adding a verdict.

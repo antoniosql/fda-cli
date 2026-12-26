@@ -2,10 +2,11 @@
 
 ## 0. Spike (1 week)
 
-- [ ] 0.1 Query a published test agent over MCP with a user (Azure CLI) and a service principal
+- [x] 0.1a Query a published test agent over MCP with Azure CLI. [Two users tested](../../../docs/live-validation.md#existing-identities-on-2026-12-26).
+- [ ] 0.1b Verify a successful service principal call when an authorised application is available. The lab has no application credentials.
 - [x] 0.2 Record the [observed MCP response](../../../docs/live-validation.md#observed-fabric-behaviour), including whether it exposes query steps.
-- [ ] 0.3 Check whether several MCP calls can share a conversation thread (decides R7)
-- [ ] 0.4 Check which results differ for identities with different permissions on the same data
+- 0.3 Moved to [v0.2](../../../docs/roadmap.md#v02--advanced-evaluation) with conversation support (R7).
+- [x] 0.4 Compare the same questions under two existing identities. Verified full access versus denial. Spain-only row visibility still needs a restricted reader.
 - [x] 0.5 Measure mean latency per question and revisit timeouts and the 15-minute target in the [lab](../../../docs/live-validation.md#observed-fabric-behaviour).
 - [x] 0.6 Save a [sanitised CSV-export fixture](../../../tests/fixtures/fabric_csv.json) matching the observed MCP response shape.
 
@@ -24,7 +25,7 @@
 - [x] 2.3 `McpRemoteTarget` first version (MCP SDK 2.x)
 - [x] 2.4 Exercise the SDK against a [local MCP HTTP server](../../../tests/test_mcp_contract.py) and a [CSV-export fixture](../../../tests/test_mcp_remote.py).
 - [x] 2.5 Share a healthy session per run. Verify token expiry and HTTP 401 renewal against the local server (R4, R35).
-- [ ] 2.6 Handle long-running MCP task ids after a dropped connection
+- 2.6 Moved to [v0.2](../../../docs/roadmap.md#v02--advanced-evaluation) with recovery of long-running MCP tasks by ID.
 
 ## 3. Evaluation
 
@@ -33,7 +34,7 @@
 - [x] 3.3 `refusal` with patterns and judge fallback
 - [x] 3.4 `max_latency_s`
 - [x] 3.5 `llm_judge` with an independent model connection, unclear on unparseable output
-- [ ] 3.6 Calibrate the judge on at least 20 hand-labelled cases and report agreement using the [shared R28 tasks](../add-evaluation-metrics/tasks.md#5-calibration-r28-shared-with-core-task-36)
+- [x] 3.6 Calibrate the judge on 20 hand-labelled cases and report [agreement and costs](../../../docs/live-validation.md#human-reviewed-calibration-v1) using the [shared R28 tasks](../add-evaluation-metrics/tasks.md#5-calibration-r28-shared-with-core-task-36).
 - [x] 3.7 Refine English and Spanish refusal detection. Verify a refusal from the published lab agent without invoking a judge (R37).
 
 ## 4. Local baselines and thresholds
@@ -58,4 +59,7 @@
 - [x] 6.1 Prepare a repeatable suite of at least 30 cases in English on a frozen dataset. See the [validation plan](../../../docs/live-validation.md) and [offline checks](../../../tests/test_live_plan.py).
 - [x] 6.2 Save a local baseline, reproduce a regression on a published agent and verify the fix. See the [three-run lab results](../../../docs/live-validation.md#observed-regression-and-recovery).
 - [x] 6.3 README quickstart and local evaluation guide in `docs/`
-- [ ] 6.4 Verify the 30-minute quickstart on a fresh machine, finalise package name and publish on PyPI
+- [x] 6.4a Verify the installed starter outside the checkout in a clean Python environment. [134.4 seconds with an existing Azure CLI login](../../../docs/live-validation.md#local-client).
+- [ ] 6.4b Time the 30-minute quickstart on a fresh machine including first sign-in.
+- [x] 6.4c Keep the distribution name `fda-cli`. The index returned 404 on 2026-12-26. [Build and verify](../../../docs/release.md) the wheel and source archive. The candidate passed 300 tests each on Python 3.11, 3.12 and 3.13.
+- 6.4d Deferred by the maintainer. Keep both distributions local. Public installation from PyPI remains unverified.

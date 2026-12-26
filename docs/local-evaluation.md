@@ -1,6 +1,11 @@
 # Evaluate a Fabric Data Agent from your terminal
 
-This walkthrough uses a [sample suite with fictional sales data](../examples/quickstart/).
+For a new project with the installed command, use
+[`fda-cli init`](../README.md#start-a-project-from-the-installed-cli). You can validate
+the generated files immediately. The first evaluation needs only a published agent,
+an Azure CLI session and a known expected answer.
+
+The walkthrough below uses a [sample suite with fictional sales data](../examples/quickstart/).
 [Install the CLI](../README.md#install) once. Run the examples below from the directory
 containing `pyproject.toml` so their relative paths point to the sample files.
 
@@ -65,10 +70,17 @@ Use UTF-8 and literal `NAME=value` entries in the file. The CLI accepts quoted v
 comments. It does not expand variables inside that file. Missing or malformed files
 return exit 2 without printing their contents.
 
-Keep `.env` local. Git ignores it. The example uses `auth.method: default`. To select the
+This repository ignores `.env`. In a new project, add `.env`, `out/` and
+`.fda-cli/baselines/` to your own `.gitignore` before committing files.
+
+The repository example uses `auth.method: default`. To select the
 Azure CLI session specifically, set `auth.method: cli`. For unattended runs, supply
 `service_principal` credentials through the process environment or your secret manager.
-Keep keys and tokens out of YAML and version control.
+Set `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and either `AZURE_CLIENT_SECRET` or
+`AZURE_CLIENT_CERTIFICATE_PATH`. The latter accepts an optional
+`AZURE_CLIENT_CERTIFICATE_PASSWORD`. Explicit application mode requires application
+credentials and never falls back to a user session. Keep keys and tokens out of YAML
+and version control.
 
 ## Write a useful check
 

@@ -6,23 +6,52 @@ Define questions in YAML, check analytical answers, measure how often they vary 
 a new run with one you trust. Run the CLI from your terminal against a **published agent**
 through its MCP endpoint.
 
-**Pre-alpha · v0.1 in development.** [Open verification tasks](openspec/changes/add-core-evaluation/tasks.md)
-include service principal access and resuming long-running tasks. The examples use fictional data.
+**v0.1.0rc1 · Release candidate.** [Open verification tasks](openspec/changes/add-core-evaluation/tasks.md)
+include a successful service principal call. Conversation support, generated-query
+checks, cross-identity comparisons and task recovery by ID are planned for
+[v0.2](docs/roadmap.md#v02--advanced-evaluation). The examples use fictional data.
 
 ## Install
 
-Use Python 3.11+ and pip from your chosen Python environment. Run this once from the
-source directory. The package includes all scorers and installs the `fda-cli` command.
+Use Python 3.11+ and pip. From the directory containing the release wheel, run
+the following commands. The wheel includes all scorers and starter files.
 
 ```sh
-python -m pip install .
+python -m pip install ./fda_cli-0.1.0rc1-py3-none-any.whl
 fda-cli --version
 ```
 
+For a source checkout, use `python -m pip install .` at the repository root.
 The command works from any directory when the environment's scripts are on your
 `PATH`. If you installed into a virtual environment, activate it in each new terminal.
-For distribution, run `python -m pip wheel . --no-deps --wheel-dir dist` and install the
-resulting `.whl` with `python -m pip install path/to/file.whl`.
+See the [release checks](docs/release.md) to build and verify both distributions.
+
+## Start a project from the installed CLI
+
+Run these commands from any directory. The first three work offline.
+
+```sh
+fda-cli init my-agent
+cd my-agent
+fda-cli validate
+```
+
+The command creates `.env.example`, `fda-cli.yaml` and
+`tests/agents/sales/core.yaml`. Omit the directory to initialise the current folder.
+Existing files are preserved. Copy `.env.example` to `.env` and fill in the
+workspace and agent IDs from the published agent's MCP URL. Replace the sample
+question and expected value in `core.yaml` with a known result from your data.
+Update the metric, period and unit in `numeric.scope` to match the new answer.
+Remove `scope` if you only need to check the number.
+Keep `.env`, `out/` and `.fda-cli/baselines/` out of version control.
+
+```sh
+az login
+fda-cli run --env-file .env --agent sales --env local
+```
+
+Open `out/report.md` to see the result. This check uses no judge. The remaining
+examples below use the larger sample project in the source repository.
 
 ## Try it without Fabric
 
@@ -118,6 +147,7 @@ fda-cli calibrate --env-file .env examples/quickstart/calibration.yaml --config 
 
 | Command | Purpose |
 | --- | --- |
+| `init [directory]` | Create a first suite, configuration and environment template offline |
 | `validate` | Check files offline and warn about unsupported query checks or prior turns |
 | `import` | Convert a CSV containing `question` and `expected_answer` into YAML |
 | `run` | Evaluate selected cases and apply configured thresholds |

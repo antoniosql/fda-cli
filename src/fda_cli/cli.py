@@ -58,7 +58,19 @@ def _environment_file(path: Path | None) -> Iterator[None]:
             os.environ.pop(name, None)
 
 
-# --------------------------------------------------------------------------- validate
+# --------------------------------------------------------------------------- project
+
+
+def cmd_init(args: argparse.Namespace) -> int:
+    from fda_cli.project import init_project
+
+    init_project(args.directory)
+    print(f"Created a starter project in {args.directory.resolve()}")
+    print("From that directory, run fda-cli validate to check the suite.")
+    print("Copy .env.example to .env if needed and set the workspace and agent IDs.")
+    print("Edit tests/agents/sales/core.yaml for your data and sign in with az login.")
+    print("fda-cli run --env-file .env --agent sales --env local")
+    return exit_codes.OK
 
 
 def cmd_validate(args: argparse.Namespace) -> int:
@@ -107,7 +119,9 @@ def cmd_validate(args: argparse.Namespace) -> int:
                 "Remove prior turns to run this case in v0.1.",
                 file=sys.stderr,
             )
-    print(f"OK: {len(result.cases)} cases in {len({c.suite_file for c in result.cases})} files")
+    count = len(result.cases)
+    files = len({c.suite_file for c in result.cases})
+    print(f"OK: {count} case{'s' if count != 1 else ''} in {files} file{'s' if files != 1 else ''}")
     return exit_codes.OK
 
 
@@ -231,7 +245,13 @@ def cmd_run(args: argparse.Namespace) -> int:
     try:
         credential = make_credential(cfg.auth.method)
     except Exception:
-        _err("cannot initialise Fabric authentication. Check auth.method and identity settings.")
+        if cfg.auth.method == "service_principal":
+            _err(
+                "cannot initialise Fabric application authentication. Check AZURE_TENANT_ID, "
+                "AZURE_CLIENT_ID and either AZURE_CLIENT_SECRET or AZURE_CLIENT_CERTIFICATE_PATH."
+            )
+        else:
+            _err("cannot initialise Fabric authentication. Check auth.method and identity.")
         return exit_codes.INFRA_ERROR
 
     out_dir = Path(args.out)
@@ -392,7 +412,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="fda-cli",
         description="Test Microsoft Fabric Data Agents, measure answer stability and compare runs.",
-        epilog="Start with 'fda-cli validate'. Use 'fda-cli COMMAND --help' for options.",
+        epilog="Start with 'fda-cli init'. Use 'fda-cli COMMAND --help' for options.",
     )
     p.add_argument("--version", action="version", version=f"fda-cli {__version__}")
     with_env_file(p)
@@ -401,6 +421,10 @@ def build_parser() -> argparse.ArgumentParser:
     def with_config(sp: argparse.ArgumentParser) -> None:
         with_env_file(sp)
         sp.add_argument("--config", default=DEFAULT_CONFIG_FILE, help="path to fda-cli.yaml")
+
+    init = sub.add_parser("init", help="create a starter suite without overwriting files")
+    init.add_argument("directory", nargs="?", type=Path, default=Path("."), help="project folder")
+    init.set_defaults(func=cmd_init)
 
     v = sub.add_parser("validate", help="validate suites and configuration without Fabric")
     v.add_argument("paths", nargs="*", help="suite files or folders")

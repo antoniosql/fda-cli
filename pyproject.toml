@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "fda-cli"
-version = "0.1.0.dev0"
+version = "0.1.0rc1"
 description = "Test Microsoft Fabric Data Agents, measure answer stability and compare runs from the command line."
 readme = "README.md"
 license = "MIT"
@@ -13,7 +13,7 @@ requires-python = ">=3.11"
 authors = [{ name = "Antonio Soto" }]
 keywords = ["microsoft-fabric", "data-agent", "evaluation", "regression-testing", "cli", "mcp"]
 classifiers = [
-  "Development Status :: 2 - Pre-Alpha",
+  "Development Status :: 4 - Beta",
   "Intended Audience :: Developers",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.11",
@@ -29,6 +29,11 @@ dependencies = [
   "httpx2>=2,<3",
   "python-dotenv>=1.1,<2",
 ]
+
+[project.urls]
+Repository = "https://github.com/antoniosql/fda-cli"
+Documentation = "https://github.com/antoniosql/fda-cli/blob/main/docs/local-evaluation.md"
+Changelog = "https://github.com/antoniosql/fda-cli/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 fabric = ["fabric-data-agent-sdk"]
@@ -49,6 +54,20 @@ dev = [
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/fda_cli"]
+include = ["*.py", "/src/fda_cli/templates/*.yaml", "/src/fda_cli/templates/env.example"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+  "/src/fda_cli/**/*.py",
+  "/src/fda_cli/templates/*.yaml",
+  "/src/fda_cli/templates/env.example",
+  "/README.md", "/LICENSE", "/CHANGELOG.md", "/pyproject.toml", "/.env.example",
+  "/docs/*.md", "/schema/*.json", "/scripts/gen_schema.py",
+  "/examples/quickstart/**",
+  "/tests/*.py", "/tests/fixtures/fabric_csv.json",
+  "/tests/live/fda-cli.yaml", "/tests/live/fda_orders.csv", "/tests/live/*/*.yaml",
+]
+exclude = ["**/.env", "**/.fda-cli", "**/out", "**/__pycache__"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

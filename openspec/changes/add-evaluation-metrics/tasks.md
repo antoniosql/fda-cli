@@ -13,10 +13,11 @@ Keep live provider checks separate from the offline suite.
   reuse, request counts, token accounting and failure isolation across attempts.
 - Earlier scores can differ from the built-in versions. Recalibrate with reviewed
   labels and save a fresh reviewed reference for relative comparisons.
-- The [20 sample records](../../../examples/quickstart/calibration.yaml) have provisional
-  synthetic labels. Keep tasks 5.2 and 5.4 open until a reviewer confirms these and
-  actual judge outcomes and cost are measured. Tasks 2.2 and 6.2 require access to a
-  live model endpoint that returns valid JSON for the scored checks.
+- The [sample records](../../../examples/quickstart/calibration.yaml) retain provisional
+  labels. The [reviewed v1 set](../../../docs/live-validation.md#human-reviewed-calibration-v1)
+  is versioned separately with a private copy and a documented fingerprint. Measured
+  usage covers requests and tokens. Archive after the core evaluation change as
+  specified in the [proposal](proposal.md).
 
 ## 1. Scoped numeric checks (R24)
 
@@ -47,9 +48,9 @@ Keep live provider checks separate from the offline suite.
 ## 5. Calibration (R28, shared with core task 3.6)
 
 - [x] 5.1 Define the calibration file schema and CLI. Replay frozen responses with the R10, R25 and R26 evaluators. Verify no Fabric calls, label leakage or baseline writes.
-- [ ] 5.2 Prepare at least 20 reviewed human-labelled fixtures with the documented error types and a common criterion. Version the data and review labels independently of evaluator outputs.
+- [x] 5.2 Verify the 20 human-labelled English and Spanish examples against the original inputs and common criterion. Record the version and fingerprint of the blind review.
 - [x] 5.3 Write JSON and Markdown results. Verify the confusion matrix, rates, small sets, missing classes, incomplete evaluations, cost evidence and exit codes.
-- [ ] 5.4 Compare evaluators against the same frozen labels. Document false accepts, false rejects, abstentions and additional judge cost. Record whether factual F1 improves on the binary judge and close core task 3.6 with this evidence.
+- [x] 5.4 Compare all three evaluators on the same human labels. Document [errors, abstentions, usage and the F1 comparison](../../../docs/live-validation.md#human-reviewed-calibration-v1) for core task 3.6.
 
 ## 6. Acceptance
 

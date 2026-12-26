@@ -17,7 +17,7 @@ The [core change](../openspec/changes/add-core-evaluation/proposal.md) and its
 [checklist](../openspec/changes/add-core-evaluation/tasks.md) track v0.1 implementation.
 The [evaluation extensions](#evaluation-extensions) have a separate
 specification and checklist. The [local guide](local-evaluation.md) describes the
-commands available in this pre-alpha.
+commands in the v0.1 release candidate.
 
 ## Product boundaries
 
@@ -93,6 +93,10 @@ scenarios under [the five core capabilities](../openspec/changes/add-core-evalua
 
 ### Suites
 
+**R39 · Project initialisation.** The installed command SHALL create an offline
+starter project with one deterministic case, an environment template and configuration.
+Refuse file conflicts with exit 2 before creating any project files. Leave `.env` intact.
+
 **R1 · Schema validation.** The CLI SHALL validate suite contents before sending a question.
 An unknown key produces exit code 2 with the file, line and key. `validate` requires no
 connection to Fabric.
@@ -111,6 +115,10 @@ selects critical cases tagged `sales`. Within each filter, any supplied value ca
 using Azure Identity. When the endpoint reports an unpublished agent, stop with code 3 and
 explain the publication prerequisite. Service principal access still needs live verification.
 
+**[R38 · Application identity](../openspec/specs/application-identity/spec.md).**
+Explicit service principal mode requires tenant and client IDs and an application
+secret or certificate. Missing credentials stop the run with exit 3 before MCP.
+
 **R35 · Run-scoped MCP transport.** The adapter SHALL initialise and discover tools
 once per healthy session. Concurrent calls and repetitions share that session, each
 sending only its own question. Correlate each reply with its request. Replace the
@@ -119,7 +127,7 @@ session and retry the affected question once, independently of `run.retries`.
 A second 401, a 403 or a 404 stops the run with exit 3. Bound retries on throttling,
 timeouts and connection failures. Keep a healthy session on 429 and replace a
 broken connection. Retrying a question may cause another execution. Resuming
-a server task by ID remains pending in [core task 2.6](../openspec/changes/add-core-evaluation/tasks.md).
+a server task by ID is planned for [v0.2](roadmap.md#v02--advanced-evaluation).
 
 **R33 · Fabric CSV export notices.** When a separate final notice follows a nonempty
 answer and each filename matches an embedded CSV, the MCP adapter SHALL separate the
@@ -325,6 +333,7 @@ for selecting a different configuration, preparing credentials and using the opt
 
 | Command | Effect |
 | --- | --- |
+| `fda-cli init [directory]` | Create a starter project in the specified or current directory |
 | `fda-cli validate [paths]` | Validate suites offline |
 | `fda-cli import ground_truth.csv --agent sales` | Create a suite for review |
 | `fda-cli run --agent sales --env local` | Evaluate a published agent. Optional selection and output flags include `--tags`, `--severity`, `--baseline`, `--out` and `--details` |
@@ -359,7 +368,7 @@ that needs an evaluation decision should use the original `run` exit code or rea
   Test Python 3.11–3.13 on Linux and Windows and verify portability to macOS. Remote evaluation
   should work without Spark and without a Fabric notebook.
 - Test the published endpoint using a user and a service principal. Measure latency,
-  identify available query steps and conversation context, and record anonymised
+  identify available query steps and record anonymised
   responses for contract tests. Exercise forced throttling, rejected credentials
   and broken connections on a local HTTP server. Keep live tests separate from
   routine offline tests.

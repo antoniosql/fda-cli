@@ -25,7 +25,7 @@ def test_installed_command(tmp_path, write):
     env.pop("PYTHONPATH", None)
     for args, expected in [
         (["--version"], f"fda-cli {__version__}"),
-        (["validate", "suite.yaml"], "OK: 1 cases"),
+        (["validate", "suite.yaml"], "OK: 1 case in 1 file"),
     ]:
         result = subprocess.run(
             [launcher, *args], cwd=tmp_path, env=env, text=True, capture_output=True, timeout=30

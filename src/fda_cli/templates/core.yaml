@@ -1,0 +1,16 @@
+version: 1
+agent: sales
+cases:
+  # Replace the example question and value with a known result.
+  # Update the metric, period and unit in scope or omit scope for a number alone.
+  - id: revenue-2025
+    question: >-
+      What was total revenue in 2025? Use one statement with revenue, 2025 and
+      the amount followed by EUR.
+    tags: [kpi]
+    severity: critical
+    expect:
+      - numeric:
+          value: 1060.00
+          abs_tol: 0.001
+          scope: {metric: revenue, period: "2025", unit: EUR}

@@ -12,6 +12,10 @@ Implemented capabilities with archived changes.
   notices from the answer and preserves private evidence.
 - [Evaluation run reliability (R34–R37)](run-reliability/spec.md) covers attempt
   budgets, MCP session recovery, diagnostics and local refusal checks.
+- [Application identity (R38)](application-identity/spec.md) defines explicit
+  application authentication and missing credential handling.
+- [Local project setup (R39)](local-project/spec.md) covers the offline starter
+  project and conflict handling.
 
 The [core evaluation](../changes/add-core-evaluation/proposal.md) and
 [metrics](../changes/add-evaluation-metrics/proposal.md) changes are still active.

@@ -28,6 +28,19 @@ with the model operator. Confirm that sending the evaluation data to that endpoi
 
 ### Local client
 
+On 2026-12-26 the installed starter was tested outside the checkout in a fresh
+Windows virtual environment with Python 3.13.14. Windows application control
+blocked a launcher in the temporary directory. A normal installation in the user
+profile succeeded. The elapsed time from the first build attempt to the successful
+answer was 134.4 seconds, including the installation retry. Azure CLI was already
+signed in and the lab IDs were available. This measures a clean Python installation
+on an existing machine. A first-time sign-in on a new machine remains unmeasured.
+
+The wheel supplied all templates. `fda-cli init` generated a project and refused
+to overwrite it on a second invocation. `validate` and the unmodified starter case
+both passed. The run took 27.7 seconds, asked the agent once and used no judge.
+The offline report matched the original byte for byte.
+
 Use PowerShell at the repository root with the [installed CLI](../README.md#install)
 and Azure CLI. The commands below assume an unmodified checkout. Replace angle-bracket
 values locally. Keep credentials, raw answers and private evidence out of shared logs.
@@ -174,7 +187,8 @@ the run and discovers the tool once per session. Check the counts of `initialize
 `tools/list` and `tools/call` separately. Each tool call should contain only the
 current question. This verifies the client's request shape. Server-side context
 isolation remains unverified. A skipped `query_*` check supplies no evidence about
-the generated query. Conversation threads and resuming tasks by ID remain open.
+the generated query. Conversation threads and resuming tasks by ID are
+[v0.2 work](roadmap.md#v02--advanced-evaluation).
 
 Exercise failure paths with the [local HTTP MCP server](../tests/test_mcp_contract.py)
 in a development environment. The tests simulate overlapping requests, initial
@@ -300,6 +314,21 @@ command with that copy as `--config`. Expect 19. Record success or the sanitised
 authentication failure. A successful application test cannot substitute for user B.
 Return to user A for all subsequent commands and verify the account again.
 
+### Existing identities on 2026-12-26
+
+Two signed-in users in the same tenant ran the four identical `access` questions
+against the published agent, with ten attempts per user and no judge. The workspace
+administrator passed all ten. The second account had no direct workspace role.
+Fabric returned 403 for workspace metadata and 401 for item metadata. MCP returned
+ten tool errors, zero answers and CLI exit 3. No access grants or default account
+settings changed. This checks behaviour on denied access. A successful read with
+Spain-only visibility is still unverified.
+
+The lab had no configured application credential. An isolated package install
+returned exit 3 before opening MCP in explicit application mode. The [offline identity
+tests](../tests/test_auth.py) exercise secret and certificate selection, renewal
+and separation of users. A positive service principal call remains unverified.
+
 ## 6. Evaluate the judges separately
 
 Use an approved model. The test data is fictitious, but MCP responses leave
@@ -396,7 +425,8 @@ negative examples.
 The installed CLI (`0.1.0.dev0`, Python 3.13.14) replayed the 20 synthetic records
 against `gpt-5-mini` using Responses, with temperature omitted and JSON mode off.
 The benchmark used the default binary prompt, G-Eval v1 and factual correctness v1.
-These results measure agreement with **proposed labels pending independent review**.
+These results use the **proposed labels**. See the [human review](#human-reviewed-calibration-v1)
+for the comparison with the reviewer's decisions on the same predictions.
 The 18 decisive labels comprise eight passes and ten failures. The two ambiguous
 references stay in the matrices and are excluded from the denominators below.
 
@@ -409,7 +439,7 @@ references stay in the matrices and are excluded from the denominators below.
 Factual F1 abstained on two decisive records. Its lower coverage outweighed its
 reduction in false accepts for agreement on this draft. The correctness rubric
 matched all decisive labels, but returned a decisive verdict on both ambiguous
-references. Keep the thresholds fixed until independent review and a fresh sample.
+references. These exploratory figures were recorded before the human review.
 The 60 verdicts used 118 requests and 52,827 tokens in 323.89 seconds. These are
 usage counts. Monetary cost depends on the deployment's billing terms.
 
@@ -420,6 +450,35 @@ reusing precision and recall. Together they used 21 requests and 22,105 tokens.
 The checks allowed only the configured judge URL and blocked Fabric authentication
 and target creation. The [offline lab test](../tests/test_live_plan.py) also covers
 the 50 deterministic attempts with zero judge calls.
+
+### Human-reviewed calibration v1
+
+On 2026-12-26 one reviewer labelled the 20 English and Spanish examples with the
+proposed labels and descriptive IDs hidden. Four labels changed. The reviewed set
+contains nine passes, nine failures and two abstentions. Its canonical dataset hash
+with the blind IDs is `1daa1f7272469c2301671634f312731dd2f6619c894c8c8f9417d4c9326d1528`.
+The versioned YAML, ID mapping and individual decisions stay private.
+
+The comparison reused all 60 saved Responses verdicts after matching each question,
+reference and candidate answer and checking the criterion, evaluators and thresholds.
+Only the labels and IDs changed. The following usage belongs to the original run.
+Recomputing the matrices required zero additional requests.
+
+| Evaluator | Agreement | Coverage | False accepts | False rejects | Judge abstentions on decisive cases | Calls | Tokens |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Binary | 18/18 | 18/18 | 0/9 | 0/9 | 0 | 20 | 4,064 |
+| G-Eval correctness ≥ 0.90 | 17/18 | 18/18 | 0/9 | 1/9 | 0 | 20 | 12,116 |
+| Factual F1 ≥ 0.85 | 14/18 | 15/18 | 0/9 | 1/9 | 3 | 78 | 36,647 |
+
+Factual F1 caught no additional errors and used 58 more requests and 32,583 more
+tokens than the binary judge. All three returned a decisive verdict on both cases
+the reviewer marked unclear. Those two cases remain in the matrices and are excluded
+from agreement and coverage.
+
+The lead of the binary judge over G-Eval depends on one disputed time period.
+Both matched all 16 labels that stayed decisive and unchanged. The sample supports
+trying the binary judge first for equivalence checks. Review ambiguous references
+and test on new examples before generalising. No thresholds or defaults changed.
 
 ## 7. Demonstrate regression and recovery
 
