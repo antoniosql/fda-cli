@@ -113,7 +113,8 @@ selects critical cases tagged `sales`. Within each filter, any supplied value ca
 
 **R4 · Published agent over MCP.** The CLI SHALL send each question to the configured endpoint
 using Azure Identity. When the endpoint reports an unpublished agent, stop with code 3 and
-explain the publication prerequisite. Service principal access still needs live verification.
+explain the publication prerequisite. The [live service principal test](live-validation.md#service-principal-smoke-test-on-2026-12-27)
+verified access with a client secret.
 
 **[R38 · Application identity](../openspec/specs/application-identity/spec.md).**
 Explicit service principal mode requires tenant and client IDs and an application

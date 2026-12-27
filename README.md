@@ -6,8 +6,9 @@ Define questions in YAML, check analytical answers, measure how often they vary 
 a new run with one you trust. Run the CLI from your terminal against a **published agent**
 through its MCP endpoint.
 
-**v0.1.0rc2 · Release candidate.** [Open verification tasks](openspec/changes/add-core-evaluation/tasks.md)
-include a successful service principal call. Conversation support, generated-query
+**v0.1.0rc2 · Release candidate.** The [service principal smoke test](docs/live-validation.md#service-principal-smoke-test-on-2026-12-27)
+passed with a client secret. The [first-run timing check](openspec/changes/add-core-evaluation/tasks.md#6-release)
+on a fresh machine is still open. Conversation support, generated-query
 checks, cross-identity comparisons and task recovery by ID are planned for
 [v0.2](docs/roadmap.md#v02--advanced-evaluation). The examples use fictional data.
 
@@ -44,6 +45,10 @@ question and expected value in `core.yaml` with a known result from your data.
 Update the metric, period and unit in `numeric.scope` to match the new answer.
 Remove `scope` if you only need to check the number.
 Keep `.env`, `out/` and `.fda-cli/baselines/` out of version control.
+
+The starter uses your Azure CLI session by default. For unattended runs, follow
+the [service principal requirements and setup](docs/local-evaluation.md#use-a-service-principal)
+and skip `az login`. The application needs access to the agent and its data sources.
 
 ```sh
 az login
@@ -88,7 +93,8 @@ cases:
 Adapt the question and expected value to a known snapshot of your data. The
 [example configuration](examples/quickstart/fda-cli.yaml) uses `sales` and `local` as
 labels for the agent and environment. You can choose your own labels in your configuration.
-Sign in with `az login`. Copy [`.env.example`](.env.example) to `.env` in the project root
+Sign in with `az login` or [configure a service principal](docs/local-evaluation.md#use-a-service-principal).
+Copy [`.env.example`](.env.example) to `.env` in the project root
 if needed. Uncomment and fill in `FDA_CLI_WORKSPACE_ID` and `FDA_CLI_SALES_AGENT_ID` using
 the [published agent's MCP URL](docs/local-evaluation.md#point-the-cli-at-a-published-agent).
 The CLI builds the endpoint from these two IDs. Leave the judge settings commented for

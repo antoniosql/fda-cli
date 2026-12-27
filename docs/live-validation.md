@@ -306,8 +306,9 @@ scope, even after a refusal. A zero, a refusal and a permission error have diffe
 meanings. If B can see protected rows, stop and investigate the source and agent
 permissions. A text check alone cannot certify access control.
 
-For the application test, use a separate shell with `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`
-and `AZURE_CLIENT_SECRET` provided by an approved secret store. Use a copy of the
+For the application test, follow the [service principal setup](local-evaluation.md#use-a-service-principal)
+in a separate shell. To reproduce the client-secret test, supply `AZURE_TENANT_ID`,
+`AZURE_CLIENT_ID` and `AZURE_CLIENT_SECRET` from an approved secret store. Use a copy of the
 **whole lab directory** with `auth.method: service_principal`. Keep the same IDs and
 a distinct output directory. With full source visibility, repeat the `sales` smoke
 command with that copy as `--config`. Expect 19. Record success or the sanitised
@@ -327,7 +328,19 @@ Spain-only visibility is still unverified.
 The lab had no configured application credential. An isolated package install
 returned exit 3 before opening MCP in explicit application mode. The [offline identity
 tests](../tests/test_auth.py) exercise secret and certificate selection, renewal
-and separation of users. A positive service principal call remains unverified.
+and separation of users.
+
+### Service principal smoke test on 2026-12-27
+
+The published lab agent passed the `sales` smoke test over MCP with `fda-cli 0.1.0rc2`.
+The lab configuration selected `auth.method: service_principal` and the local launcher
+supplied a client secret. The single `visible-orders` attempt passed both the numeric
+and format checks with 24.519 seconds of MCP latency. The run exited 0 with one
+question, no judge calls and no baseline. The saved results reproduced both the
+Markdown and JUnit reports offline.
+
+This run verified client-secret authentication for one application. Certificate
+authentication, token renewal and a restricted reader's view were outside this test.
 
 ## 6. Evaluate the judges separately
 

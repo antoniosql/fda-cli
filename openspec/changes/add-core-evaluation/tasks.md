@@ -3,7 +3,7 @@
 ## 0. Spike (1 week)
 
 - [x] 0.1a Query a published test agent over MCP with Azure CLI. [Two users tested](../../../docs/live-validation.md#existing-identities-on-2026-12-26).
-- [ ] 0.1b Verify a successful service principal call when an authorised application is available. The lab has no application credentials.
+- [x] 0.1b Verify a successful service principal call over MCP. The [RC2 lab run](../../../docs/live-validation.md#service-principal-smoke-test-on-2026-12-27) passed with a client secret.
 - [x] 0.2 Record the [observed MCP response](../../../docs/live-validation.md#observed-fabric-behaviour), including whether it exposes query steps.
 - 0.3 Moved to [v0.2](../../../docs/roadmap.md#v02--advanced-evaluation) with conversation support (R7).
 - [x] 0.4 Compare the same questions under two existing identities. Verified full access versus denial. Spain-only row visibility still needs a restricted reader.

@@ -2,8 +2,9 @@
 
 For a new project with the installed command, use
 [`fda-cli init`](../README.md#start-a-project-from-the-installed-cli). You can validate
-the generated files immediately. The first evaluation needs only a published agent,
-an Azure CLI session and a known expected answer.
+the generated files immediately. For your first evaluation, choose a published agent,
+a known expected answer and either an Azure CLI session or
+[a service principal](#use-a-service-principal).
 
 The walkthrough below uses a [sample suite with fictional sales data](../examples/quickstart/).
 [Install the CLI](../README.md#install) once. Run the examples below from the directory
@@ -40,13 +41,12 @@ https://api.fabric.microsoft.com/v1/mcp/workspaces/{workspace_id}/dataagents/{da
 ```
 
 From the project root, copy [`.env.example`](../.env.example) once. Run the following in
-PowerShell, then edit `.env`. In Bash, use `test -e .env || cp .env.example .env` and `az login`.
+PowerShell, then edit `.env`. In Bash, use `test -e .env || cp .env.example .env`.
 
 ```powershell
 if (-not (Test-Path -LiteralPath .env)) {
     Copy-Item -LiteralPath .env.example -Destination .env
 }
-az login
 ```
 
 Remove the leading `# ` from the settings you use and enter the values after `=`.
@@ -73,14 +73,82 @@ return exit 2 without printing their contents.
 This repository ignores `.env`. In a new project, add `.env`, `out/` and
 `.fda-cli/baselines/` to your own `.gitignore` before committing files.
 
-The repository example uses `auth.method: default`. To select the
-Azure CLI session specifically, set `auth.method: cli`. For unattended runs, supply
-`service_principal` credentials through the process environment or your secret manager.
-Set `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and either `AZURE_CLIENT_SECRET` or
-`AZURE_CLIENT_CERTIFICATE_PATH`. The latter accepts an optional
-`AZURE_CLIENT_CERTIFICATE_PASSWORD`. Explicit application mode requires application
-credentials and never falls back to a user session. Keep keys and tokens out of YAML
-and version control.
+For interactive use, run `az login` and select `auth.method: cli` to use that session.
+The installed starter uses `cli`. The repository quickstart uses `default`, which
+lets Azure Identity choose among available credentials.
+
+## Use a service principal
+
+For unattended runs, `auth.method: service_principal` authenticates as a Microsoft Entra
+application. It requires no `az login` and never falls back to a signed-in user.
+
+### Prepare Entra ID and Fabric
+
+1. **Check the published agent.** Confirm the [MCP prerequisites](https://learn.microsoft.com/en-us/fabric/data-science/data-agent-mcp-server#prerequisites),
+   including an active F2+ or Fabric-enabled P1+ capacity and the required tenant AI
+   settings. Microsoft lists service principal access as a preview feature and
+   [excludes agents connected to KQL databases](https://learn.microsoft.com/en-us/fabric/data-science/data-agent-service-principal#limitations).
+2. **Register the application.** In the [Entra admin center](https://entra.microsoft.com/),
+   open **Entra ID → App registrations**. Use an existing approved application or
+   select **New registration** and register a single-tenant app in the Fabric tenant.
+   Record the tenant and client IDs from **Overview**. Under **Certificates & secrets**,
+   [add a credential](https://learn.microsoft.com/en-us/entra/identity-platform/how-to-add-credentials).
+   Prefer a certificate for production. For a lab, a short-lived secret is sufficient.
+3. **Check tenant access.** Ask a Fabric administrator to confirm that the application
+   is covered by **Tenant settings → Developer settings → Service principals can call
+   Fabric public APIs**. The Data Agent guide calls this **Service principals can use
+   Fabric APIs**. If access is scoped to [security groups](https://learn.microsoft.com/en-us/fabric/admin/service-admin-portal-developer#service-principals-can-call-fabric-public-apis),
+   include the service principal in an approved group.
+4. **Grant workspace and source access.** In the agent's workspace, an Admin or Member
+   can add the application by name under **Manage access**. Microsoft's
+   [Data Agent instructions](https://learn.microsoft.com/en-us/fabric/data-science/data-agent-service-principal#step-3-grant-the-service-principal-access-to-the-workspace)
+   specify Contributor or Member. Both [roles allow writes](https://learn.microsoft.com/en-us/fabric/fundamentals/roles-workspaces),
+   so use a dedicated workspace for the lab. Confirm the application can read **every
+   attached data source** and the rows needed for the expected answer.
+
+### Configure the CLI
+
+Replace the existing `auth` block in the project's `fda-cli.yaml`.
+
+```yaml
+auth:
+  method: service_principal
+```
+
+Keep the [workspace and agent IDs](#point-the-cli-at-a-published-agent) from the MCP URL.
+They select the target. Supply the following additional environment variables to the
+CLI process through your secret manager. Keep secrets and private keys out of YAML,
+shell history, logs and version control.
+
+| Variable | What to supply |
+| --- | --- |
+| `AZURE_TENANT_ID` | Directory (tenant) ID from the app registration |
+| `AZURE_CLIENT_ID` | Application (client) ID from the app registration |
+| `AZURE_CLIENT_SECRET` | For secret authentication, the secret **Value** shown once on creation. The Secret ID will not work. |
+| `AZURE_CLIENT_CERTIFICATE_PATH` | Path to a PEM or PKCS#12 file containing the certificate and its RSA private key. Register the public certificate in Entra. |
+| `AZURE_CLIENT_CERTIFICATE_PASSWORD` | Password if the private key is encrypted |
+| `AZURE_CLIENT_SEND_CERTIFICATE_CHAIN` | Set to `true` for [subject name and issuer authentication](https://learn.microsoft.com/en-us/python/api/azure-identity/azure.identity.certificatecredential). Defaults to `false`. |
+
+Set both IDs and choose one credential. A nonempty `AZURE_CLIENT_SECRET` takes
+precedence over the certificate. Unset it when testing a certificate, including
+in the parent shell. Missing application credentials cause `run` to exit 3 before MCP.
+
+### Verify the application
+
+In a fresh [starter project](../README.md#start-a-project-from-the-installed-cli),
+adapt the single case to a value the application can read. With the two Fabric IDs
+in `.env` and the Entra credentials in the process environment, run from the project directory.
+
+```sh
+fda-cli validate
+fda-cli run --env-file .env --agent sales --env local --out out/application
+```
+
+`validate` checks files offline. Only `run` tests access. Expect exit 0, one passing
+attempt and zero judge calls. When switching identities, use a separate
+[`baseline.path`](#compare-two-runs) for each. Changing `--out` only moves the reports
+and results. The [RC2 lab](live-validation.md#service-principal-smoke-test-on-2026-12-27)
+verified the client-secret path against a published agent.
 
 ## Write a useful check
 
