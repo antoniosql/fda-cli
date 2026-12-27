@@ -402,6 +402,8 @@ requires a new OpenSpec change. The following identifiers retain their original 
 | ID | Direction |
 | --- | --- |
 | R7, R11 | Explore multi-turn cases and checks on generated SQL, DAX or KQL when steps are available in v0.2 |
+| [R40](../openspec/changes/add-versioned-references/specs/versioned-references/spec.md) | In v0.2, evaluate [restated figures](../openspec/changes/add-versioned-references/design.md) by approval date and distinguish changes in data, stale expectations and regressions on comparable snapshots |
+| [R41](../openspec/changes/add-benchmark-drafting/specs/benchmark-drafting/spec.md) | In v0.2, [draft benchmark questions and checks](../openspec/changes/add-benchmark-drafting/design.md) from supplied business material and export only cases approved by the data owner |
 | R18, R19 | In v0.3, propose reviewable few-shot changes for SQL or KQL and verified-answer candidates for semantic models |
 | R8 | Optional native evaluation using `evaluate_data_agent`. Investigate notebook execution and available steps if this adapter is prioritised |
 | R17, R21–R23 | Optional OneLake storage, Foundry export, ASSERT and OpenTelemetry adapters, unscheduled |

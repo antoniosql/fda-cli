@@ -37,8 +37,15 @@ The [metrics change](../openspec/changes/add-evaluation-metrics/proposal.md) and
 
 **Can I trust the answer when the data, wording or identity changes?**
 
+- [Draft benchmark cases](../openspec/changes/add-benchmark-drafting/design.md)
+  from KPI definitions, report exports or frequently asked questions supplied by
+  the team. Let the data owner edit, approve or reject each question and check.
+  Export only approved cases with independently verified answers (R41).
 - Explore read-only reference queries in SQL, DAX and KQL with explicit permissions and
   comparable data snapshots. The current `reference_query` field is metadata.
+- Test [restated quarters](../openspec/changes/add-versioned-references/design.md)
+  against the original figure, the latest approved revision or the figure known at a
+  specified time. Flag stale expectations separately from agent regressions (R40).
 - Extend analytical checks to ranges, percentage changes, date intervals, rankings, sets
   and tables with values associated through row or column headers.
 - Compare paraphrases and languages. Explore follow-up questions if the endpoint preserves
@@ -50,8 +57,15 @@ The [metrics change](../openspec/changes/add-evaluation-metrics/proposal.md) and
   supported. Verify that recovery does not submit the same question twice.
 - Measure response time distributions and variation across attempts.
 
-**Demonstration.** Show an incorrect ranking, a figure under the wrong table header and
-a case where two phrasings of the same question produce inconsistent answers.
+**Benchmark preparation.** Start with a revenue KPI and a report export. Review
+two proposed phrasings and a question missing an approved figure. Export the
+verified cases, validate the suite offline and measure the data owner's review time.
+
+**Evaluation.** After Finance restates Q2, accept the revised total for a current
+question and the original total for a historical question. Reject a stale current answer.
+Repeat the test on a frozen snapshot to isolate an agent regression. Also show an
+incorrect ranking, a figure under the wrong table header and inconsistent answers to
+two phrasings of the same question.
 
 ## v0.3 · Diagnostics and recommendations
 
