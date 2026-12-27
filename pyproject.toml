@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "fda-cli"
-version = "0.1.0rc1"
+version = "0.1.0rc2"
 description = "Test Microsoft Fabric Data Agents, measure answer stability and compare runs from the command line."
 readme = "README.md"
 license = "MIT"

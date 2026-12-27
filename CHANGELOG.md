@@ -2,6 +2,14 @@
 
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and semantic versioning.
 
+## [0.1.0rc2] - 2026-12-27
+
+### Fixed
+
+- `validate` and `run` now reject invalid regular expressions and custom
+  `llm_judge.prompt` templates missing required placeholders. Both commands
+  exit with code 2 before contacting Fabric or the judge.
+
 ## [0.1.0rc1] - 2026-12-26
 
 ### Added

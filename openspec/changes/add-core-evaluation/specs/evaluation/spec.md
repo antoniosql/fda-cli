@@ -32,3 +32,5 @@ The system SHALL evaluate `llm_judge` with the configured model and independent 
 
 - **WHEN** a custom judge prompt lacks one of the three placeholders
 - **THEN** the configuration is rejected
+- **AND** for a suite's `llm_judge.prompt`, `validate` and `run` exit with code 2 before
+  contacting Fabric or the judge and report the file, line, field and missing placeholders

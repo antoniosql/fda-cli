@@ -61,5 +61,17 @@
 - [x] 6.3 README quickstart and local evaluation guide in `docs/`
 - [x] 6.4a Verify the installed starter outside the checkout in a clean Python environment. [134.4 seconds with an existing Azure CLI login](../../../docs/live-validation.md#local-client).
 - [ ] 6.4b Time the 30-minute quickstart on a fresh machine including first sign-in.
-- [x] 6.4c Keep the distribution name `fda-cli`. The index returned 404 on 2026-12-26. [Build and verify](../../../docs/release.md) the wheel and source archive. The candidate passed 300 tests each on Python 3.11, 3.12 and 3.13.
+- [x] 6.4c Keep the distribution name `fda-cli`. The index returned 404 on 2026-12-26. [Build and verify](../../../docs/release.md) the wheel and source archive. RC1 passed 300 tests each on Python 3.11, 3.12 and 3.13.
 - 6.4d Deferred by the maintainer. Keep both distributions local. Public installation from PyPI remains unverified.
+
+## 7. Release candidate 2
+
+- [x] 7.1 Reproduce invalid suite patterns and incomplete judge prompts in `validate` and `run` (R1, R10).
+- [x] 7.2 Reject both during suite loading with file, line and field diagnostics. Regenerate the suite schema and verify exit 2 before any service call.
+- [x] 7.3 Update the version and release notes, run offline checks and verify the local wheel and source distribution.
+
+On 2026-12-27, `0.1.0rc2` passed 315 tests on each of Python 3.11.18, 3.12.16 and
+3.13.14 on Windows. The 315 tests from the source distribution also passed against
+the wheel installed in a fresh Python 3.12.16 environment outside the checkout.
+Both archives passed `twine check --strict`. Local checksums are in
+`dist/0.1.0rc2/SHA256SUMS`. These checks used no live Fabric or judge endpoint.

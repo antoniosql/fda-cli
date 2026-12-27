@@ -7,10 +7,11 @@ when all its assertions pass. `schema/suite.v1.json` is generated from these mod
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 Severity = Literal["critical", "major", "minor"]
 Policy = Literal["all", "majority", "any"]
@@ -75,13 +76,46 @@ class TextSpec(StrictModel):
     case_sensitive: bool = False
 
 
+def _validate_regex(pattern: str) -> str:
+    try:
+        re.compile(pattern)
+    except re.error as exc:
+        position = f" at position {exc.pos}" if exc.pos is not None else ""
+        raise ValueError(f"invalid regular expression{position}") from None
+    except (OverflowError, RecursionError):
+        raise ValueError("regular expression exceeds Python's size or nesting limits") from None
+    return pattern
+
+
+RegexPattern = Annotated[
+    str, AfterValidator(_validate_regex), Field(description="A valid Python regular expression.")
+]
+
+
 class RegexSpec(StrictModel):
-    pattern: str
+    pattern: RegexPattern
+
+
+PLACEHOLDERS = ("{query}", "{expected_answer}", "{actual_answer}")
+
+
+def validate_prompt(prompt: str) -> str:
+    missing = [p for p in PLACEHOLDERS if p not in prompt]
+    if missing:
+        raise ValueError(f"judge prompt is missing placeholders: {', '.join(missing)}")
+    return prompt
+
+
+JudgePrompt = Annotated[
+    str,
+    AfterValidator(validate_prompt),
+    Field(json_schema_extra={"allOf": [{"pattern": re.escape(p)} for p in PLACEHOLDERS]}),
+]
 
 
 class JudgeSpec(StrictModel):
     expected_answer: str
-    prompt: str | None = None
+    prompt: JudgePrompt | None = None
     model: str | None = None
 
 
@@ -187,7 +221,7 @@ class AssertionSpec(StrictModel):
     def _text_shorthand(cls, v: Any) -> Any:
         return _text_shorthand(v)
 
-    @field_validator("regex", mode="before", json_schema_input_type=RegexSpec | str)
+    @field_validator("regex", mode="before", json_schema_input_type=RegexSpec | RegexPattern)
     @classmethod
     def _regex_shorthand(cls, v: Any) -> Any:
         return {"pattern": v} if isinstance(v, str) else v

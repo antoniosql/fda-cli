@@ -14,6 +14,12 @@ The system SHALL validate every suite against the published schema before sendin
 - **WHEN** `fda-cli validate` runs
 - **THEN** all suites are validated without any call to Fabric
 
+#### Scenario: Invalid regular expression
+
+- **WHEN** a suite contains a `regex` string or a `regex.pattern` that Python cannot compile
+- **THEN** `validate` and `run` exit with code 2 and identify the file, line and field
+- **AND** neither command contacts Fabric or the judge
+
 ### Requirement: Case selection (R2)
 
 The system SHALL filter cases by tag, severity and file.

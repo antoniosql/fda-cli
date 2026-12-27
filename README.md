@@ -6,7 +6,7 @@ Define questions in YAML, check analytical answers, measure how often they vary 
 a new run with one you trust. Run the CLI from your terminal against a **published agent**
 through its MCP endpoint.
 
-**v0.1.0rc1 · Release candidate.** [Open verification tasks](openspec/changes/add-core-evaluation/tasks.md)
+**v0.1.0rc2 · Release candidate.** [Open verification tasks](openspec/changes/add-core-evaluation/tasks.md)
 include a successful service principal call. Conversation support, generated-query
 checks, cross-identity comparisons and task recovery by ID are planned for
 [v0.2](docs/roadmap.md#v02--advanced-evaluation). The examples use fictional data.
@@ -17,7 +17,7 @@ Use Python 3.11+ and pip. From the directory containing the release wheel, run
 the following commands. The wheel includes all scorers and starter files.
 
 ```sh
-python -m pip install ./fda_cli-0.1.0rc1-py3-none-any.whl
+python -m pip install ./fda_cli-0.1.0rc2-py3-none-any.whl
 fda-cli --version
 ```
 

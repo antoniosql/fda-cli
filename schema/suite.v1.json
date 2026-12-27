@@ -59,6 +59,7 @@
               "$ref": "#/$defs/RegexSpec"
             },
             {
+              "description": "A valid Python regular expression.",
               "type": "string"
             }
           ],
@@ -428,6 +429,17 @@
         "prompt": {
           "anyOf": [
             {
+              "allOf": [
+                {
+                  "pattern": "\\{query\\}"
+                },
+                {
+                  "pattern": "\\{expected_answer\\}"
+                },
+                {
+                  "pattern": "\\{actual_answer\\}"
+                }
+              ],
               "type": "string"
             },
             {
@@ -630,6 +642,7 @@
       "additionalProperties": false,
       "properties": {
         "pattern": {
+          "description": "A valid Python regular expression.",
           "title": "Pattern",
           "type": "string"
         }

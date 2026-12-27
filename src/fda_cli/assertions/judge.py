@@ -11,10 +11,8 @@ from typing import Protocol
 from fda_cli.assertions.base import EvalContext, Status, Verdict, register
 from fda_cli.config import JudgeConfig
 from fda_cli.judges.client import JudgeClient
-from fda_cli.suite.models import JudgeSpec, ResolvedCase
+from fda_cli.suite.models import JudgeSpec, ResolvedCase, validate_prompt
 from fda_cli.targets.base import AgentResponse
-
-PLACEHOLDERS = ("{query}", "{expected_answer}", "{actual_answer}")
 
 DEFAULT_PROMPT = (
     "You grade answers from a data agent.\n"
@@ -25,12 +23,6 @@ DEFAULT_PROMPT = (
     "equivalent even if wording, language, rounding to the shown precision or number format "
     "differ. Reply with one word: yes, no or unclear."
 )
-
-
-def validate_prompt(prompt: str) -> None:
-    missing = [p for p in PLACEHOLDERS if p not in prompt]
-    if missing:
-        raise ValueError(f"judge prompt is missing placeholders: {', '.join(missing)}")
 
 
 def parse_verdict(output: str) -> Status:
@@ -85,8 +77,6 @@ async def check_judge(
 ) -> Verdict:
     if ctx.judge is None:
         return Verdict("llm_judge", "unclear", "no judge configured")
-    if spec.prompt:
-        validate_prompt(spec.prompt)
     status, reason = await ctx.judge.grade(
         query=case.question, expected=spec.expected_answer, actual=resp.text, prompt=spec.prompt
     )

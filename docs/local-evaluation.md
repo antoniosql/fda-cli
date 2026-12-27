@@ -98,6 +98,10 @@ total for a closed reporting period. Give the case a stable ID for future compar
 | A refusal | `refusal: true` | English and Spanish patterns first, then a configured judge if needed |
 | Response time | `max_latency_s: 60` | The measured response arrives within 60 seconds |
 
+Both `validate` and `run` exit with code 2 before contacting Fabric if a `regex`
+pattern fails to compile or a custom `llm_judge.prompt` omits any of the three
+required placeholders `{query}`, `{expected_answer}` and `{actual_answer}`.
+
 `numeric` accepts European and US number formats. By default any matching number can pass.
 Use [scoped numeric checks](analytical-evaluation.md#bind-an-amount-to-its-context) when
 the same answer includes several periods, markets or units. A scoped check requires the
