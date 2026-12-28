@@ -1,0 +1,27 @@
+# Use the tag for the source on your agent. The lab fixture has 19 rows.
+version: 1
+agent: sales
+defaults:
+  severity: critical
+cases:
+  - id: warehouse-orders
+    tags: [sql]
+    question: How many orders are in the warehouse table fda_orders? Reply with the count only.
+    expect:
+      - numeric: {value: 19, pick: first}
+      - query_contains: {language: sql, values: [FROM, fda_orders]}
+      - query_not_contains: fda_orders_archive
+  - id: model-orders
+    tags: [dax]
+    question: How many orders are in the semantic model table fda_orders? Reply with the count only.
+    expect:
+      - numeric: {value: 19, pick: first}
+      - query_contains: {language: dax, values: [EVALUATE, fda_orders]}
+      - query_not_contains: fda_orders_archive
+  - id: eventhouse-orders
+    tags: [kql]
+    question: How many orders are in the Eventhouse table fda_orders? Reply with the count only.
+    expect:
+      - numeric: {value: 19, pick: first}
+      - query_contains: {language: kql, values: [fda_orders, count]}
+      - query_not_contains: fda_orders_archive

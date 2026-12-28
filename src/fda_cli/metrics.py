@@ -17,6 +17,8 @@ if TYPE_CHECKING:
     from fda_cli.results import Attempt, CaseResult
     from fda_cli.suite.models import ResolvedCase
 
+QUERY_KINDS = ("query_contains", "query_not_contains")
+
 
 def fingerprint(data: object) -> str:
     payload = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
@@ -34,6 +36,8 @@ def case_hash(case: ResolvedCase) -> str:
     ]
     if case.turns:
         fields.append("client-conversation-v1")
+    if any(a.kind in QUERY_KINDS for a in case.expect):
+        fields.append("generated-query-v1")
     return fingerprint(fields)
 
 
@@ -75,6 +79,19 @@ def agreement(samples: Iterable[object]) -> dict[str, Any]:
     return {"pairs": total, "matching": equal, "rate": ratio(equal, total)}
 
 
+def query_counts(attempts: Iterable[Attempt]) -> dict[str, int] | None:
+    """Count recorded assertions, independently of the attempt or case verdict."""
+    counts = Counter(v.status for a in attempts for v in a.verdicts if v.kind in QUERY_KINDS)
+    if not counts:
+        return None
+    return {
+        "evaluated": counts["pass"] + counts["fail"],
+        "passed": counts["pass"],
+        "failed": counts["fail"],
+        "skipped": counts["skipped"],
+    }
+
+
 def _counts(attempts: list[Attempt], planned: int | None) -> dict[str, Any]:
     counts = Counter(a.status for a in attempts)
     eligible = counts["pass"] + counts["fail"] + counts["error"]
@@ -86,6 +103,8 @@ def _counts(attempts: list[Attempt], planned: int | None) -> dict[str, Any]:
         "decisive": eligible,
         "attempt_pass_rate": ratio(counts["pass"], eligible),
     }
+    if checks := query_counts(attempts):
+        result["query_checks"] = checks
     recoveries = [
         n
         for a in attempts

@@ -190,8 +190,9 @@ never executes that field. [Dynamic references](dynamic-references.md) require a
 separate reviewed catalog. Offline `validate` identifies the suite file and case ID
 for two warnings. A valid suite still exits 0.
 
-- The v0.1 MCP adapter skips `query_contains` and `query_not_contains` because
-  generated query steps are unavailable. Keep a check on the answer itself.
+- `query_contains` and `query_not_contains` require [generated queries](generated-queries.md)
+  in the MCP result. Keep an independent check on the answer. Use
+  `gate.fail_on_missing_query` to fail the run if a query check is skipped.
 - A nonempty `turns` list starts a [conversation](conversations.md). Check the
   reported number of questions per attempt and the cost of all repetitions.
 

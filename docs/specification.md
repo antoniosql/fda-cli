@@ -178,6 +178,15 @@ model. Prompts must include `{query}`, `{expected_answer}` and `{actual_answer}`
 unparseable response becomes `unclear` and counts as neither a pass nor a failure.
 Record the model ID and judge fingerprint with the evaluation.
 
+**[R11 · Generated queries](../openspec/specs/generated-queries/spec.md).**
+The CLI SHALL [check literal fragments](generated-queries.md) within each
+generated SQL, DAX or KQL query supplied with the final MCP response. Support
+embedded text resources and explicitly tagged query steps. Never execute these
+queries or derive them from the answer. Skip both kinds of check when evidence
+is missing or incomplete. Report counts without exposing queries or fragments.
+Optionally fail the run on skipped checks. Require comparable evidence for
+every repetition before including a case in relative comparisons.
+
 **[R29 · Independent judge connection](../openspec/specs/judge-transport/spec.md).**
 The [judge](local-evaluation.md#use-a-judge)
 SHALL use the selected model and exact HTTP endpoint, independently of the Fabric
@@ -218,7 +227,8 @@ the file. No branch name, remote repository or artifact service is required.
 
 **R36 · Actionable diagnostics.** Offline `validate` SHALL warn on stderr with
 the suite file and case ID when a valid case contains `query_*` assertions or
-prior `turns`. Show the planned question count of each conversation. These
+prior `turns`. Explain when query evidence is needed and show the planned
+question count of each conversation. These
 warnings leave the exit code at 0. At run time, distinguish
 input, authentication, permissions, transport and tool errors. Identify failed or
 unclear check types and direct the user to private evidence. Exclude credentials,
@@ -357,7 +367,7 @@ The loader uses the Pydantic models and resolves suite defaults before execution
 | `llm_judge` | Compare with `expected_answer`, optionally using a custom prompt |
 | `geval` | Score correctness or completeness with an explicit threshold |
 | `factual_correctness` | Score factual precision, recall or F1 against the case reference |
-| `query_contains`, `query_not_contains` | Reserved for generated query steps (R11). Skipped without steps |
+| `query_contains`, `query_not_contains` | Match or exclude fragments in a generated query, optionally filtered by `language` (R11) |
 
 The pass rate divides passing cases by cases with status `pass`, `fail` or `error`.
 `unclear`, `incomplete`, `not_run` and `skipped` stay visible outside that denominator.
@@ -390,6 +400,7 @@ shows optional judge settings, run limits, thresholds, baseline and report optio
 | `judge.temperature` | Omitted for Responses, 0 for other protocols. Set `null` to omit it for any protocol |
 | `gate.fail_on_critical`, `gate.fail_on_unstable_critical` | `true`, `false` |
 | `gate.fail_on_inconsistent` | `false`. Enable to fail on a verdict or value disagreement within a group |
+| `gate.fail_on_missing_query` | `false`. Enable to fail on any skipped generated query check |
 | `gate.max_drop_pp`, `gate.max_new_failures` | 3, 0. Use `null` to disable a relative rule |
 | `gate.max_p95_latency_s`, `gate.max_latency_regression_pct` | Both `null`. Optional limits in seconds and percent respectively |
 | `baseline.store`, `baseline.path` | `file`, `.fda-cli/baselines`. Legacy `artifact` and `git` values are accepted. External storage is managed by the caller |
@@ -478,7 +489,6 @@ requires a new OpenSpec change. The following identifiers retain their original 
 
 | ID | Direction |
 | --- | --- |
-| R11 | Explore checks on generated SQL, DAX or KQL when steps are available in v0.2 |
 | R18, R19 | In v0.3, propose reviewable few-shot changes for SQL or KQL and verified-answer candidates for semantic models |
 | R8 | Optional native evaluation using `evaluate_data_agent`. Investigate notebook execution and available steps if this adapter is prioritised |
 | R17, R21–R23 | Optional OneLake storage, Foundry export, ASSERT and OpenTelemetry adapters, unscheduled |

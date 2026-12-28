@@ -21,12 +21,13 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
+    TypeAdapter,
     field_validator,
     model_validator,
 )
 from pydantic.json_schema import SkipJsonSchema
 
-from fda_cli.normalization import label_key
+from fda_cli.normalization import label_key, normalize
 
 Severity = Literal["critical", "major", "minor"]
 Policy = Literal["all", "majority", "any"]
@@ -290,6 +291,37 @@ class TextSpec(StrictModel):
     case_sensitive: bool = False
 
 
+def _query_fragment(text: str) -> str:
+    if not normalize(text).strip():
+        raise ValueError("expected a nonblank query fragment")
+    return text
+
+
+QueryFragment = Annotated[Label, Field(strict=True), AfterValidator(_query_fragment)]
+QueryFragments = Annotated[list[QueryFragment], Field(strict=True, min_length=1)]
+QueryLanguage = Literal["sql", "dax", "kql"]
+_QUERY_LIST = TypeAdapter(QueryFragments)
+
+
+class QuerySpec(StrictModel):
+    values: QueryFragments
+    mode: Literal["all", "any"] = "all"
+    case_sensitive: bool = Field(default=False, strict=True)
+    language: QueryLanguage | None = None
+
+    @field_validator("language", mode="before", json_schema_input_type=QueryLanguage)
+    @classmethod
+    def _language(cls, value: object) -> object:
+        if value is None:
+            raise ValueError("omit language to check queries in any language")
+        return value
+
+
+class ForbiddenQuerySpec(QuerySpec):
+    # Existing lists of forbidden fragments disallow even a single match.
+    mode: Literal["all", "any"] = "any"
+
+
 def _validate_regex(pattern: str) -> str:
     try:
         re.compile(pattern)
@@ -366,6 +398,18 @@ def _text_shorthand(value: Any) -> Any:
     return value
 
 
+def _query_shorthand(value: Any) -> Any:
+    if isinstance(value, list):
+        # Keep shorthand validation locations at the original YAML item index.
+        return {"values": _QUERY_LIST.validate_python(value)}
+    if isinstance(value, dict) and value.keys() - QuerySpec.model_fields.keys():
+        # A fragment with an unquoted colon can become a YAML key. Never echo it.
+        raise ValueError("unknown query check field, use values, mode, case_sensitive or language")
+    if value is None:
+        raise ValueError("expected query fragments or an object with values")
+    return _text_shorthand(value)
+
+
 ASSERTION_KINDS = (
     "numeric",
     "ranking",
@@ -431,8 +475,8 @@ class AssertionSpec(StrictModel):
     llm_judge: JudgeSpec | None = None
     geval: GEvalSpec | None = None
     factual_correctness: FactualSpec | None = None
-    query_contains: TextSpec | None = None  # v0.2: needs generated query (steps)
-    query_not_contains: TextSpec | None = None  # v0.2
+    query_contains: QuerySpec | None = None
+    query_not_contains: ForbiddenQuerySpec | None = None
 
     @field_validator("ranking", mode="before", json_schema_input_type=RankingSpec | RankingValues)
     @classmethod
@@ -454,14 +498,30 @@ class AssertionSpec(StrictModel):
     @field_validator(
         "contains",
         "not_contains",
-        "query_contains",
-        "query_not_contains",
         mode="before",
         json_schema_input_type=TextSpec | str | Annotated[list[str], Field(min_length=1)],
     )
     @classmethod
     def _text_shorthand(cls, v: Any) -> Any:
         return _text_shorthand(v)
+
+    @field_validator(
+        "query_contains",
+        mode="before",
+        json_schema_input_type=QuerySpec | QueryFragment | QueryFragments,
+    )
+    @classmethod
+    def _required_query(cls, v: Any) -> Any:
+        return _query_shorthand(v)
+
+    @field_validator(
+        "query_not_contains",
+        mode="before",
+        json_schema_input_type=ForbiddenQuerySpec | QueryFragment | QueryFragments,
+    )
+    @classmethod
+    def _forbidden_query(cls, v: Any) -> Any:
+        return _query_shorthand(v)
 
     @field_validator("regex", mode="before", json_schema_input_type=RegexSpec | RegexPattern)
     @classmethod

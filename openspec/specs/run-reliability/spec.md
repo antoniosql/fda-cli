@@ -55,7 +55,7 @@ tool errors and evaluation failures without revealing credentials or raw target 
 #### Scenario: Offline compatibility warnings
 
 - **WHEN** a valid suite includes query checks or prior turns
-- **THEN** validate identifies unsupported checks and the question cost of client-managed conversations without connecting, printing prompts or failing validation
+- **THEN** validate explains the need for usable generated queries and the question cost of client-managed conversations without connecting, printing prompts or failing validation
 
 #### Scenario: Actionable failure
 

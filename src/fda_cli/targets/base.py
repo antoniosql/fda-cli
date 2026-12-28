@@ -13,7 +13,8 @@ class Step:
     """An intermediate step. `kind="query"` carries the generated SQL, KQL or DAX."""
 
     kind: str
-    content: str
+    content: str = field(repr=False)
+    language: str | None = None
 
 
 @dataclass(frozen=True)

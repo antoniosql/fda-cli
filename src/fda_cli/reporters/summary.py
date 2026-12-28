@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from fda_cli.consistency import KINDS
+from fda_cli.metrics import QUERY_KINDS
 from fda_cli.results import CaseResult, GateOutcome, RunResult
 
 _DIAGNOSTICS = (
@@ -52,7 +53,8 @@ def check_summary(case: CaseResult, *, details: bool = False) -> str:
                 issues.append(attempt.error if include_reasons else "target error")
         for verdict in attempt.verdicts:
             if verdict.status in ("fail", "unclear", "skipped"):
-                reason = verdict.reason if include_reasons and verdict.reason else verdict.status
+                show_reason = include_reasons and verdict.kind not in QUERY_KINDS
+                reason = verdict.reason if show_reason and verdict.reason else verdict.status
                 issues.append(f"{verdict.kind}: {reason}")
     return ", ".join(dict.fromkeys(issues))
 
@@ -64,6 +66,13 @@ def rate(value: float | None) -> str:
 def metrics_summary(result: RunResult, *, metrics: dict[str, Any] | None = None) -> list[str]:
     m = result.metrics if metrics is None else metrics
     return attempt_summary(result, m, result.gate) + latency_summary(m["latency"], result.gate)
+
+
+def _query_summary(checks: dict[str, int]) -> str:
+    return (
+        f"Query checks · {checks['evaluated']} evaluated · {checks['passed']} passed · "
+        f"{checks['failed']} failed · {checks['skipped']} skipped"
+    )
 
 
 def attempt_summary(result: RunResult, m: dict[str, Any], gate: GateOutcome | None) -> list[str]:
@@ -79,6 +88,11 @@ def attempt_summary(result: RunResult, m: dict[str, Any], gate: GateOutcome | No
         f"Verdict consistency {rate(m['verdict_consistency'])} "
         f"({m['eligible_cases']}/{len(result.cases)} cases eligible)",
     ]
+    if checks := m.get("query_checks"):
+        rows.append(_query_summary(checks))
+        skipped = [c.id for c in result.cases if c.metrics.get("query_checks", {}).get("skipped")]
+        if skipped:
+            rows.append(f"Query checks skipped for {', '.join(skipped)}")
     if conv := m.get("conversations"):
         attempts = conv["planned"] if conv["planned"] is not None else "?"
         questions = conv["questions_planned"] if conv["questions_planned"] is not None else "?"
@@ -218,6 +232,8 @@ def case_rates(case: CaseResult) -> str:
         f"Pass {rate(m['attempt_pass_rate'])} ({n}/{m['decisive']})",
         f"Verdicts {rate(pairs['rate'])} ({pairs['matching']}/{pairs['pairs']} pairs)",
     ]
+    if checks := m.get("query_checks"):
+        rows.append(_query_summary(checks))
     for i, group in m["value_consistency"].items():
         rows.append(
             f"Value #{int(i) + 1} {rate(group['rate'])} "

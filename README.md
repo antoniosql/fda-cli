@@ -6,7 +6,8 @@ Define questions in YAML, check analytical answers, measure how often they vary 
 a new run with one you trust. Run the CLI from your terminal against a **published agent**
 through its MCP endpoint.
 
-**v0.2.0.dev6 · In development.** This checkout adds
+**v0.2.0.dev7 · In development.** This checkout adds
+[checks on generated SQL, DAX and KQL](docs/generated-queries.md),
 [conversations and follow-up questions](docs/conversations.md),
 [response time comparisons and MCP task recovery](docs/performance-and-recovery.md),
 [identity and RLS comparisons](docs/identity-comparison.md),
@@ -19,8 +20,7 @@ timing pilot is still pending. The examples use fictional data.
 
 **v0.1.0rc2 · Previous release candidate.** The [service principal smoke test](docs/live-validation.md#service-principal-smoke-test-on-2026-12-27)
 passed with a client secret. The [first-run timing check](openspec/changes/add-core-evaluation/tasks.md#6-release)
-on a fresh machine is still open. Generated-query checks are planned for
-[v0.2](docs/roadmap.md#v02--advanced-evaluation).
+on a fresh machine is still open.
 
 ## Install
 
@@ -28,7 +28,7 @@ Use Python 3.11+ and pip. From the directory containing the development wheel, r
 the following commands. The wheel includes all scorers and starter files.
 
 ```sh
-python -m pip install ./fda_cli-0.2.0.dev6-py3-none-any.whl
+python -m pip install ./fda_cli-0.2.0.dev7-py3-none-any.whl
 fda-cli --version
 ```
 
@@ -125,6 +125,19 @@ Check all three examples offline without a database driver or credentials.
 
 ```sh
 fda-cli validate --config examples/dynamic/fda-cli.yaml --reference-queries examples/dynamic/queries.yaml
+```
+
+## Check the query behind an answer
+
+Use `query_contains` and `query_not_contains` to check fragments of
+[generated SQL, DAX or KQL](docs/generated-queries.md) supplied in the MCP result.
+For example, check both the reported order count and the table the agent queried.
+With no usable query, both checks are skipped. The [example](examples/queries/suite.yaml)
+enables `gate.fail_on_missing_query` in its [configuration](examples/queries/fda-cli.yaml)
+so the run exits with code 1 if a query check is skipped.
+
+```sh
+fda-cli validate --config examples/queries/fda-cli.yaml
 ```
 
 ## Compare paraphrases and languages
@@ -233,7 +246,7 @@ fda-cli calibrate --env-file .env examples/quickstart/calibration.yaml --config 
 | Command | Purpose |
 | --- | --- |
 | `init [directory]` | Create a first suite, configuration and environment template offline |
-| `validate` | Check files offline, flag unsupported query checks and show conversation costs |
+| `validate` | Check files offline, flag checks that need generated queries and show conversation costs |
 | `import` | Convert a CSV containing `question` and `expected_answer` into YAML |
 | `benchmark draft`, `review`, `export` | Propose, verify and export scoped numeric cases into a new suite |
 | `run` | Evaluate selected cases and apply configured thresholds |

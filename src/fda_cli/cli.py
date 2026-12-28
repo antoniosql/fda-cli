@@ -115,8 +115,8 @@ def cmd_validate(args: argparse.Namespace) -> int:
         queries = sorted({a.kind for a in case.expect if a.kind.startswith("query_")})
         if queries:
             print(
-                f"warning: {location} the MCP adapter skips {', '.join(queries)}. "
-                "Generated query support is still pending for v0.2.",
+                f"warning: {location} checks for {', '.join(queries)} require generated queries. "
+                "The CLI skips these checks if the target supplies no usable query evidence.",
                 file=sys.stderr,
             )
         if case.turns:

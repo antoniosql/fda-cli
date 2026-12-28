@@ -4,6 +4,8 @@ Implemented capabilities with archived changes.
 
 - [Conversations and follow-ups (R7)](conversations/spec.md) covers isolated
   exchanges, complete repetitions, private evidence and final-answer evaluation.
+- [Generated query checks (R11)](generated-queries/spec.md) covers SQL, DAX
+  and KQL evidence, fragment matching, coverage and comparable baselines.
 - [Judge connection (R29, R32)](judge-transport/spec.md) covers the independent model
   connection and protocol selection shared by evaluation and calibration.
 - [Built-in scoring (R30)](built-in-scoring/spec.md) defines rubric scoring, factual

@@ -12,6 +12,7 @@ from fda_cli.suite.models import (
     NumericScope,
     NumericSpec,
     PercentageChangeSpec,
+    QuerySpec,
     RankingSpec,
     ResolvedCase,
     SetSpec,
@@ -92,6 +93,8 @@ def _target(check: AssertionSpec, same_language: bool) -> object:
         return values, label_key(spec.column) if spec.column else None
     if isinstance(spec, TextSpec):
         return spec.mode, spec.case_sensitive
+    if isinstance(spec, QuerySpec):
+        return spec.language, spec.mode, spec.case_sensitive
     if check.llm_judge:
         return check.llm_judge.model
     if check.regex:

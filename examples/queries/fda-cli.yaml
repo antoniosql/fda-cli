@@ -1,0 +1,16 @@
+version: 1
+agents:
+  sales:
+    suites: suite.yaml
+    environments:
+      lab:
+        workspace_id: ${FDA_CLI_WORKSPACE_ID}
+        data_agent_id: ${FDA_CLI_SALES_AGENT_ID}
+auth:
+  method: cli
+run:
+  concurrency: 1
+  max_questions: 3
+gate:
+  fail_on_critical: true
+  fail_on_missing_query: true

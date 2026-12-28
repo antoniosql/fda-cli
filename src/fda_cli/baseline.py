@@ -9,7 +9,7 @@ from pathlib import Path
 
 from fda_cli.config import GateConfig
 from fda_cli.consistency import conflicts
-from fda_cli.metrics import changes, fingerprint
+from fda_cli.metrics import QUERY_KINDS, changes, fingerprint
 from fda_cli.performance import evaluate_latency
 from fda_cli.results import CaseResult, GateOutcome, RunMeta, RunResult
 
@@ -33,12 +33,55 @@ def _same_evaluation(case: CaseResult, before: CaseResult) -> bool:
     )
 
 
+def _uses_queries(case: CaseResult) -> bool:
+    # Older files may have verdicts but lack a declaration count and R11 fingerprint.
+    return bool(case.query_checks) or any(
+        v.kind in QUERY_KINDS for a in case.attempts for v in a.verdicts
+    )
+
+
+def _comparable_queries(case: CaseResult, before: CaseResult) -> bool:
+    if not (_uses_queries(case) or _uses_queries(before)):
+        return True
+    if (
+        not case.query_checks
+        or case.query_checks != before.query_checks
+        or not _same_evaluation(case, before)
+        or case.repeat != before.repeat
+    ):
+        return False
+    # A pooled count could conceal a missing check on one of the repetitions.
+    expected: list[tuple[int, str]] | None = None
+    for member in (case, before):
+        if (
+            type(member.repeat) is not int
+            or not member.attempts
+            or len(member.attempts) != member.repeat
+        ):
+            return False
+        for attempt in member.attempts:
+            if attempt.error is not None or attempt.status == "error":
+                return False
+            checks = []
+            for index, verdict in enumerate(attempt.verdicts):
+                if verdict.kind in QUERY_KINDS:
+                    if verdict.status not in ("pass", "fail"):
+                        return False
+                    checks.append((index, verdict.kind))
+            if len(checks) != member.query_checks or (expected is not None and checks != expected):
+                return False
+            expected = checks
+    return True
+
+
 def _exclusion(case: CaseResult, before: CaseResult | None) -> str | None:
     """Compare like-for-like evidence before using a pair in either pass rate."""
     if not before:
         return "missing baseline case"
     if not _same_questions(case, before):
         return "different agent or question sequence"
+    if not _comparable_queries(case, before):
+        return "missing or incompatible generated query checks"
     if case.references.keys() != before.references.keys():
         return "missing reference evidence"
     if (case.references or case.turns) and not _same_evaluation(case, before):
@@ -78,7 +121,12 @@ def _exclusion(case: CaseResult, before: CaseResult | None) -> str | None:
 
 
 def _data_changed(case: CaseResult, before: CaseResult) -> bool:
-    if not _same_questions(case, before) or (case.turns and not _same_evaluation(case, before)):
+    if (
+        not case.references
+        or not _same_questions(case, before)
+        or (case.turns and not _same_evaluation(case, before))
+        or not _comparable_queries(case, before)
+    ):
         return False
     for i, current in case.references.items():
         old = before.references.get(i)
@@ -113,7 +161,9 @@ def same_access(current: RunMeta, previous: RunMeta) -> bool:
 
 def _paired(current: RunResult, baseline: RunResult) -> bool:
     return current.meta.access is not None or any(
-        c.references or c.turns for run in (current, baseline) for c in run.cases
+        c.references or c.turns or _uses_queries(c)
+        for run in (current, baseline)
+        for c in run.cases
     )
 
 
@@ -209,6 +259,7 @@ def _latency_pairs(
             or before.agent != old.agent
             or not _same_questions(case, before)
             or not _same_evaluation(case, before)
+            or not _comparable_queries(case, before)
             or case.repeat != before.repeat
             or any(c.status in ("incomplete", "not_run") for c in (case, before))
             or any(type(c.repeat) is not int or len(c.attempts) != c.repeat for c in (case, before))
@@ -231,8 +282,8 @@ def comparable(current: RunResult, baseline: RunResult | None) -> tuple[bool, st
         before = previous.get(case.id)
         if (
             before
-            # A changed conversation excludes only its own pair (R7).
-            and not (case.turns or before.turns)
+            # R7 and R11 exclusions apply to individual pairs.
+            and not (case.turns or before.turns or _uses_queries(case) or _uses_queries(before))
             and bool(case.references) == bool(before.references)
             and (current.meta.access is not None or case.advanced or before.advanced)
             and not _same_evaluation(case, before)
@@ -259,6 +310,19 @@ def evaluate_gate(current: RunResult, baseline: RunResult | None, cfg: GateConfi
         shaky = [c.id for c in current.cases if c.severity == "critical" and c.unstable]
         if shaky:
             out.reasons.append(f"critical cases unstable: {', '.join(shaky)}")
+
+    if cfg.fail_on_missing_query:
+        missing = [
+            c.id
+            for c in current.cases
+            if any(
+                v.kind in QUERY_KINDS and v.status == "skipped"
+                for a in c.attempts
+                for v in a.verdicts
+            )
+        ]
+        if missing:
+            out.reasons.append(f"missing generated query evidence: {', '.join(missing)}")
 
     if cfg.fail_on_inconsistent and (stats := current.metrics.get("consistency")):
         for group in stats["groups"]:

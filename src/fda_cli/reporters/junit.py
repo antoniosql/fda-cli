@@ -51,7 +51,7 @@ def render(result: RunResult) -> str:
     for key, value in stats.items():
         if value is not None:
             ET.SubElement(properties, "property", name=f"latency.{key}", value=str(value))
-    for group in ("tasks", "conversations"):
+    for group in ("tasks", "conversations", "query_checks"):
         for key, value in metrics.get(group, {}).items():
             if value is not None:
                 ET.SubElement(properties, "property", name=f"{group}.{key}", value=str(value))
@@ -73,8 +73,14 @@ def render(result: RunResult) -> str:
         labels = diagnostics(c)
         if any(ref.frozen_at for ref in c.references.values()):
             labels.append("frozen")
-        if labels or c.consistency:
+        checks = c.metrics.get("query_checks")
+        if labels or c.consistency or checks:
             properties = ET.SubElement(tc, "properties")
+            if checks:
+                for key, value in checks.items():
+                    ET.SubElement(
+                        properties, "property", name=f"query_checks.{key}", value=str(value)
+                    )
             if labels:
                 ET.SubElement(properties, "property", name="diagnostics", value=", ".join(labels))
             if c.consistency:

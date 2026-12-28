@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 
 from fda_cli.assertions import EvalContext, combine, evaluate
 from fda_cli.assertions.numeric import within
-from fda_cli.metrics import case_hash
+from fda_cli.metrics import QUERY_KINDS, case_hash
 from fda_cli.references import History, Selections, freeze_references, scope_key
 from fda_cli.results import Attempt, CaseResult, CaseStatus, TurnRecord, VerdictRecord
 from fda_cli.suite.models import AnalyticalSpec, Policy, ResolvedCase, ScoreSpec
@@ -158,6 +158,7 @@ class Runner:
             policy=case.policy,
             repeat=case.repeat,
             evaluation_hash=case_hash(case),
+            query_checks=sum(a.kind in QUERY_KINDS for a in case.expect),
             advanced=any(
                 isinstance(a.params, AnalyticalSpec | ScoreSpec) or (a.numeric and a.numeric.scope)
                 for a in case.expect

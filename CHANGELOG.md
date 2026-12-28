@@ -2,7 +2,23 @@
 
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and semantic versioning.
 
-## [0.2.0.dev6] - Unreleased
+## [0.2.0.dev7] - Unreleased
+
+### Added
+
+- [Check generated SQL, DAX and KQL](docs/generated-queries.md) from embedded
+  MCP resources or explicitly tagged steps. Match fragments within a single
+  query and optionally select a language. See the [example](examples/queries/suite.yaml).
+- Report evaluated, passed, failed and skipped query checks per case and run.
+  Enable `gate.fail_on_missing_query` to fail a run with skipped query checks.
+  Baseline comparisons require complete, compatible query evidence on both sides.
+
+### Fixed
+
+- Empty or incomplete query evidence now skips negative checks. Saved verdicts
+  and offline reports omit query fragments, including legacy failure reasons.
+
+## [0.2.0.dev6] - Local development build
 
 ### Added
 

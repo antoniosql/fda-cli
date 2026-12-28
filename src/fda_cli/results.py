@@ -12,7 +12,13 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fda_cli import __version__
-from fda_cli.metrics import case_metrics, conversation_counts, run_metrics
+from fda_cli.metrics import (
+    QUERY_KINDS,
+    case_metrics,
+    conversation_counts,
+    query_counts,
+    run_metrics,
+)
 from fda_cli.performance import LatencyComparison, finite_number, latency_stats
 from fda_cli.references import Evidence
 from fda_cli.suite.models import CASE_ID_PATTERN, ConsistencySpec
@@ -27,6 +33,26 @@ class VerdictRecord:
     status: str
     reason: str = ""
     details: dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if self.kind in QUERY_KINDS:
+            # Older failure reasons could contain the forbidden fragments themselves.
+            # Reconstruct only known labels and safe counts when replaying or exporting.
+            from fda_cli.assertions.query import QUERY_REASONS
+
+            if self.status not in ("pass", "fail", "skipped"):
+                raise ValueError("invalid query verdict status")
+            if not isinstance(self.details, dict):
+                raise ValueError("invalid query verdict details")
+            code = self.details.get("reason_code")
+            count = self.details.get("query_count")
+            self.reason = ""
+            self.details = {}
+            if isinstance(code, str) and code in QUERY_REASONS:
+                self.reason = QUERY_REASONS[code]
+                self.details["reason_code"] = code
+            if type(count) is int and count >= 0:
+                self.details["query_count"] = count
 
 
 @dataclass
@@ -87,8 +113,11 @@ class CaseResult:
     consistency: dict[str, str] | None = None
     latency_regression_pct: float | None = None
     turns: list[str] = field(default_factory=list)
+    query_checks: int = 0  # Number of declared query assertions per attempt (R11).
 
     def __post_init__(self) -> None:
+        if type(self.query_checks) is not int or self.query_checks < 0:
+            raise ValueError("invalid query check count")
         if not isinstance(self.turns, list) or any(
             not isinstance(q, str) or not q.strip() for q in self.turns
         ):
@@ -110,6 +139,9 @@ class CaseResult:
         else:
             # Recalculate from the recorded attempts, including pre-R46 results.
             self.metrics = {**self.metrics, "latency": latency_stats(self.attempts)}
+            self.metrics.pop("query_checks", None)
+            if checks := query_counts(self.attempts):
+                self.metrics["query_checks"] = checks
         if counts := conversation_counts([self]):
             self.metrics["conversations"] = counts
         if self.latency_regression_pct is not None and not finite_number(

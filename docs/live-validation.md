@@ -190,7 +190,13 @@ own question. For an optional [conversation check](conversations.md), allow seve
 additional questions on the unrestricted lab snapshot. Check that the two
 follow-ups and the independent direct question all yield 3. Inspect the earlier
 counts of 10 and 5 privately. This live conversation check is still pending.
-A skipped `query_*` check supplies no evidence about the generated query.
+
+For [generated query checks](generated-queries.md), select the tag matching
+the lab source (`sql`, `dax` or `kql`) in the [example](../examples/queries/suite.yaml).
+Allow one question. Expect two evaluated checks and zero skipped. If the result
+contains no usable query, both checks should be skipped and the example's strict
+gate should return 1, even if the answer is 19. Record the resource type,
+extension and MIME type only. Live verification of query attachments is pending.
 
 For [task recovery](performance-and-recovery.md#recover-an-interrupted-task),
 record the negotiated version, the server and tool capabilities and the counts

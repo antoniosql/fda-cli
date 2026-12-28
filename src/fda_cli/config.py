@@ -111,6 +111,7 @@ class GateConfig(_Model):
     fail_on_critical: bool = True
     fail_on_unstable_critical: bool = False
     fail_on_inconsistent: StrictBool = False
+    fail_on_missing_query: StrictBool = False
     max_drop_pp: float | None = Field(default=3.0, ge=0)
     max_new_failures: int | None = Field(default=0, ge=0)
     max_p95_latency_s: float | None = Field(default=None, ge=0, strict=True, allow_inf_nan=False)

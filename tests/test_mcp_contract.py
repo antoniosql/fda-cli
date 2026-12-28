@@ -144,6 +144,127 @@ def endpoint(monkeypatch):
             thread.join()
 
 
+def test_generated_query_example(endpoint, monkeypatch, tmp_path):
+    # R11 scenario: Optional coverage rule
+    config = Path(__file__).resolve().parents[1] / "examples/queries/fda-cli.yaml"
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("FDA_CLI_WORKSPACE_ID", "workspace")
+    monkeypatch.setenv("FDA_CLI_SALES_AGENT_ID", "agent")
+    monkeypatch.setattr("fda_cli.config.MCP_URL_TEMPLATE", endpoint.url)
+    monkeypatch.setattr("fda_cli.auth.make_credential", lambda _: endpoint.credential)
+    args = ["run", "--config", str(config), "--agent", "sales", "--env", "lab"]
+    answer = {"type": "text", "text": "19"}
+
+    def reply(language, query):
+        resource = {
+            "uri": f"file:///query-1.{language}",
+            "mimeType": f"text/x-{language}",
+            "text": query,
+        }
+        return {"content": [answer, {"type": "resource", "resource": resource}]}
+
+    replies = iter(
+        [
+            reply("sql", "SELECT COUNT(*) FROM dbo.fda_orders"),
+            reply("dax", """EVALUATE ROW("n", COUNTROWS('fda_orders'))"""),
+            reply("kql", "fda_orders | count"),
+            reply("sql", "SELECT COUNT(*) FROM dbo.fda_orders_archive"),
+            {"content": [answer]},
+        ]
+    )
+    endpoint.task_handler = lambda *_: next(replies)
+    assert main([*args, "--out", "all"]) == 0
+    data = json.loads(Path("all/results.json").read_text("utf8"))
+    assert data["metrics"]["query_checks"]["passed"] == 6
+    assert data["usage"]["questions_asked"] == 3
+    for folder, failed, skipped in (("archive", 1, 0), ("missing", 0, 2)):
+        assert main([*args, "--tags", "sql", "--out", folder]) == 1
+        data = json.loads((Path(folder) / "results.json").read_text("utf8"))
+        counts = data["metrics"]["query_checks"]
+        assert counts["failed"] == failed and counts["skipped"] == skipped
+        assert data["usage"]["questions_asked"] == 1
+    assert len(endpoint.calls) == 5
+
+
+def test_query_evidence_is_separate_from_answer_export_and_judge(
+    endpoint, write, monkeypatch, tmp_path, capsys, caplog
+):
+    # R11 scenario: Embedded and structured queries
+    # R11 scenario: Private coverage and replay
+    fixture = Path(__file__).parent / "fixtures/fabric_csv.json"
+    payload = json.loads(fixture.read_text("utf8"))
+    raw = payload["content"][0]["text"]
+    statement = 'EVALUATE ROW("total", COUNTROWS(PRIVATE_Orders))'
+    payload["content"].extend(
+        [
+            {
+                "type": "resource",
+                "resource": {
+                    "uri": "file:///query-1.dax",
+                    "mimeType": "text/x-dax",
+                    "text": statement,
+                    "_meta": {"title": "PRIVATE attachment"},
+                },
+                "annotations": {"audience": ["user"]},
+            },
+            {"type": "text", "text": json.dumps(payload["structuredContent"])},
+            {"type": "text", "text": statement},
+        ]
+    )
+    endpoint.task_handler = lambda *_: payload
+    judge = SimpleNamespace(prompt="test", model="demo", grade=AsyncMock(return_value=("pass", "")))
+    monkeypatch.setattr("fda_cli.cli._build_judge", lambda _: judge)
+    monkeypatch.setattr("fda_cli.auth.make_credential", lambda _: endpoint.credential)
+    monkeypatch.chdir(tmp_path)
+    write(
+        "fda-cli.yaml",
+        f"""version: 1
+agents:
+  sales:
+    suites: suite.yaml
+    environments:
+      lab: {{workspace_id: workspace, data_agent_id: demo, mcp_url: {endpoint.url}}}
+run: {{max_questions: 1, timeout_s: 5}}
+gate: {{fail_on_missing_query: true}}
+judge: {{endpoint: https://judge.invalid, model: demo}}
+""",
+    )
+    write(
+        "suite.yaml",
+        """version: 1
+agent: sales
+cases:
+  - id: orders
+    question: Count orders.
+    reference_query: SELECT PRIVATE_archive
+    expect:
+      - numeric: 19
+      - regex: '^19$'
+      - query_contains: {language: dax, values: [COUNTROWS, PRIVATE_Orders]}
+      - query_not_contains: PRIVATE_archive
+      - llm_judge: {expected_answer: Nineteen orders}
+""",
+    )
+    assert main(["run", "--agent", "sales", "--env", "lab", "--out", "run", "--details"]) == 0
+    assert main(["report", "run/results.json", "--details"]) == 0
+    files = {f.name: f.read_text("utf8") for f in Path("run").iterdir()}
+    data = json.loads(files["results.json"])
+    row = json.loads(files["results.jsonl"])
+    assert row["attempts"] == data["cases"][0]["attempts"] and row["query_checks"] == 2
+    attempt = row["attempts"][0]
+    assert attempt["answer"] == "19" and attempt["raw_answer"] == raw
+    assert [v["status"] for v in attempt["verdicts"]] == ["pass"] * 5
+    judge.grade.assert_awaited_once()
+    assert judge.grade.await_args.kwargs["actual"] == "19"
+    assert endpoint.calls == [{"prompt": "Count orders."}]
+    assert data["usage"]["questions_asked"] == 1 and data["metrics"]["query_checks"]["passed"] == 2
+    captured = capsys.readouterr()
+    emitted = "".join(files.values()) + captured.out + captured.err + caplog.text
+    emitted += str(judge.grade.await_args)
+    for private in ("private", "query-1.dax", "countrows", "dummy-"):
+        assert private not in emitted.lower()
+
+
 async def test_shared_session_keeps_replies_independent(endpoint):
     # R35 scenario: Concurrent independent questions
     async with aclosing(McpRemoteTarget(endpoint.url, endpoint.credential, retries=0)) as target:
@@ -916,3 +1037,178 @@ cases:
     assert main(["report", "run/results.json"]) == 0
     assert capsys.readouterr().out == files["report.md"]
     assert len(tasks.calls) == 6
+
+
+@pytest.fixture
+def run_query_cases(endpoint, write, tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("fda_cli.auth.make_credential", lambda method: endpoint.credential)
+
+    def run(cases, *, budget, exit_code):
+        write(
+            "fda-cli.yaml",
+            f"""version: 1
+agents:
+  sales:
+    suites: suite.yaml
+    environments:
+      lab: {{workspace_id: workspace, data_agent_id: demo, mcp_url: {endpoint.url}}}
+run: {{max_questions: {budget}, concurrency: 2, timeout_s: 5, retries: 0}}
+gate: {{fail_on_missing_query: true}}
+""",
+        )
+        write("suite.yaml", "version: 1\nagent: sales\ncases:\n" + cases)
+        assert (
+            main(["run", "--agent", "sales", "--env", "lab", "--out", "run", "--details"])
+            == exit_code
+        )
+        output = capsys.readouterr()
+        files = {f.name: f.read_text("utf8") for f in Path("run").iterdir()}
+        data = json.loads(files["results.json"])
+        rows = {r["id"]: r for r in map(json.loads, files["results.jsonl"].splitlines())}
+        assert len(rows) == len(data["cases"])
+        for case in data["cases"]:
+            row = rows[case["id"]]
+            assert row["attempts"] == case["attempts"]
+            assert row["metrics"]["query_checks"] == case["metrics"]["query_checks"]
+        assert data["usage"]["questions_asked"] == len(endpoint.calls) == budget
+        assert not data["usage"]["judge_calls"]
+        assert data["metrics"]["conversations"]["questions_asked"] == budget
+        evidence = output.out + output.err + "".join(files.values()) + str(endpoint.calls)
+        for sensitive in ("PRIVATE", "file:///query-", "dummy-"):
+            assert sensitive not in evidence
+        return data
+
+    return run
+
+
+def _query_reply(answer, table):
+    data = {"steps": [{"kind": "query", "language": "sql", "content": f"SELECT * FROM {table}"}]}
+    return {
+        "content": [{"type": "text", "text": answer}, {"type": "text", "text": json.dumps(data)}],
+        "structuredContent": data,
+    }
+
+
+def test_query_isolation_across_concurrent_conversations_and_repeats(endpoint, run_query_cases):
+    # R11 scenario: Turn and task isolation
+    # R7 scenario: Isolated exchanges
+    overlap = threading.Barrier(2, timeout=3)
+    north = iter(["North 1", "North 2"])
+
+    def handle(method, params):
+        call = params["arguments"]
+        if call["prompt"] == "North?":
+            return _query_reply(next(north), "PRIVATE_history")
+        if call["prompt"] == "South?":
+            return _query_reply("South 1", "PRIVATE_history")
+        prior = _follow_up_data(call)["history"][0]["answer"]
+        if prior == "North 2":
+            # Neither the previous turn nor the first repetition supplies this evidence.
+            return {"content": [{"type": "text", "text": "3"}]}
+        overlap.wait()
+        return _query_reply("3", "PRIVATE_north" if prior == "North 1" else "PRIVATE_south")
+
+    endpoint.task_handler = handle
+    data = run_query_cases(
+        """  - id: north
+    turns: ['North?']
+    question: Online?
+    repeat: 2
+    expect:
+      - contains: '3'
+      - query_contains: {values: [PRIVATE_north], language: sql}
+      - query_not_contains: [PRIVATE_history, PRIVATE_south]
+  - id: south
+    turns: ['South?']
+    question: Online?
+    expect:
+      - query_contains: PRIVATE_south
+      - query_not_contains: [PRIVATE_history, PRIVATE_north]
+""",
+        budget=6,
+        exit_code=1,
+    )
+    assert not data["gate"]["passed"]
+    assert data["gate"]["reasons"] == ["missing generated query evidence: north"]
+    assert data["metrics"]["conversations"]["started"] == 3
+    assert data["metrics"]["query_checks"] == {
+        "evaluated": 4,
+        "passed": 4,
+        "failed": 0,
+        "skipped": 2,
+    }
+    cases = {c["id"]: c for c in data["cases"]}
+    assert cases["south"]["status"] == cases["north"]["status"] == "pass"
+    first, second = cases["north"]["attempts"]
+    assert [v["status"] for v in first["verdicts"]] == ["pass", "pass", "pass"]
+    assert [v["status"] for v in second["verdicts"]] == ["pass", "skipped", "skipped"]
+    assert cases["north"]["metrics"]["query_checks"]["skipped"] == 2
+    assert not cases["south"]["metrics"]["query_checks"]["skipped"]
+    follow_ups = [_follow_up_data(c) for c in endpoint.calls if "\n" in c["prompt"]]
+    assert len(follow_ups) == 3
+    for region, answer in (("North?", "North 1"), ("North?", "North 2"), ("South?", "South 1")):
+        assert {
+            "question": "Online?",
+            "history": [{"question": region, "answer": answer}],
+        } in follow_ups
+
+
+def test_query_checks_use_recovered_final_task_only(tasks, run_query_cases):
+    # R11 scenario: Turn and task isolation
+    # R47 scenario: Recover without resubmission
+    tasks.fail_at = "tasks/result"
+    tasks.faults = [None, 401]
+    original = tasks.task_handler
+
+    def handle(method, params):
+        response = original(method, params)
+        if method == "tasks/result":
+            if tasks.accepted[params["taskId"]] == "Orders?":
+                response.update(_query_reply("10", "PRIVATE_history"))
+            else:
+                response["content"] = [
+                    {"type": "text", "text": "3"},
+                    {
+                        "type": "resource",
+                        "resource": {
+                            "uri": "file:///query-1.sql",
+                            "mimeType": "text/x-sql",
+                            "text": "SELECT COUNT(*) FROM PRIVATE_final",
+                        },
+                    },
+                ]
+        return response
+
+    tasks.task_handler = handle
+    data = run_query_cases(
+        """  - id: recovered
+    turns: ['Orders?']
+    question: Online?
+    expect:
+      - contains: '3'
+      - query_contains: {values: [PRIVATE_final], language: sql}
+      - query_not_contains: [PRIVATE_history, PRIVATE_forbidden]
+""",
+        budget=2,
+        exit_code=0,
+    )
+    first, final = tasks.accepted
+    assert [p["taskId"] for p in tasks.params["tasks/result"]] == [first, final, final]
+    assert tasks.credential.issued == 2
+    assert _follow_up_data(tasks.calls[1]) == {
+        "question": "Online?",
+        "history": [{"question": "Orders?", "answer": "10"}],
+    }
+    assert data["gate"]["passed"]
+    assert data["metrics"]["tasks"] == {"completed": 2, "recovered": 1, "recoveries": 1}
+    assert data["metrics"]["query_checks"] == {
+        "evaluated": 2,
+        "passed": 2,
+        "failed": 0,
+        "skipped": 0,
+    }
+    [attempt] = data["cases"][0]["attempts"]
+    assert attempt["status"] == "pass" and attempt["answer"] == "3"
+    assert attempt["task_recoveries"] == 1 and attempt["turns"][0]["task_recoveries"] == 0
+    assert [v["details"]["query_count"] for v in attempt["verdicts"][1:]] == [1, 1]

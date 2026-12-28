@@ -24,6 +24,7 @@ from email.utils import parsedate_to_datetime
 from typing import TYPE_CHECKING, Any
 from urllib.parse import unquote, urlsplit
 
+from fda_cli.targets._mcp_queries import EXPORT_NOTICE, answer_and_steps
 from fda_cli.targets._mcp_session import McpSession
 from fda_cli.targets._mcp_tasks import ExpiredSession, TaskProgress
 from fda_cli.targets.base import AgentResponse, ConversationTarget, Exchange, TargetError
@@ -32,16 +33,13 @@ if TYPE_CHECKING:
     from mcp.types import CallToolResult
 
 TRANSIENT_STATUS = {408, 429, 500, 502, 503, 504}
-_EXPORT_NOTICE = re.compile(
-    r"(?:\r?\n){2}File\(s\) ([^\r\n]+) were generated as a result of the query\.\s*\Z"
-)
 
 
 def _answer_text(text: str, result: CallToolResult) -> str:
     """Remove only Fabric's final export paragraph backed by embedded CSV files."""
     from mcp.types import EmbeddedResource
 
-    notice = _EXPORT_NOTICE.search(text)
+    notice = EXPORT_NOTICE.search(text)
     if not notice or not text[: notice.start()].strip():
         return text
 
@@ -197,14 +195,12 @@ class McpRemoteTarget(ConversationTarget):
     async def _call_once(
         self, session: McpSession, question: str, progress: TaskProgress
     ) -> AgentResponse:
-        from mcp.types import TextContent
-
         loop = asyncio.get_running_loop()
         started = progress.started if progress.started is not None else loop.time()
         async with asyncio.timeout_at(started + self._timeout_s):
             result = await session.call(question, progress, started)
         elapsed = loop.time() - started
-        text = "\n".join(b.text for b in result.content if isinstance(b, TextContent))
+        text, steps = answer_and_steps(result)
         if result.is_error:
             raise _fabric_failure(text)
         if progress.task_id and re.search(rf"(?<!\w){re.escape(progress.task_id)}(?!\w)", text):
@@ -215,6 +211,7 @@ class McpRemoteTarget(ConversationTarget):
             text=answer,
             raw_text=text if answer != text else None,
             latency_s=elapsed,
+            steps=steps,
             raw={"tool": session.tool},
             task_recoveries=progress.recoveries if progress.task_id is not None else None,
         )

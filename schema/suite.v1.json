@@ -181,13 +181,17 @@
         "query_contains": {
           "anyOf": [
             {
-              "$ref": "#/$defs/TextSpec"
+              "$ref": "#/$defs/QuerySpec"
             },
             {
+              "minLength": 1,
+              "pattern": "\\S",
               "type": "string"
             },
             {
               "items": {
+                "minLength": 1,
+                "pattern": "\\S",
                 "type": "string"
               },
               "minItems": 1,
@@ -199,13 +203,17 @@
         "query_not_contains": {
           "anyOf": [
             {
-              "$ref": "#/$defs/TextSpec"
+              "$ref": "#/$defs/ForbiddenQuerySpec"
             },
             {
+              "minLength": 1,
+              "pattern": "\\S",
               "type": "string"
             },
             {
               "items": {
+                "minLength": 1,
+                "pattern": "\\S",
                 "type": "string"
               },
               "minItems": 1,
@@ -498,6 +506,50 @@
         "threshold"
       ],
       "title": "FactualSpec",
+      "type": "object"
+    },
+    "ForbiddenQuerySpec": {
+      "additionalProperties": false,
+      "properties": {
+        "values": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Values",
+          "type": "array"
+        },
+        "mode": {
+          "default": "any",
+          "enum": [
+            "all",
+            "any"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "case_sensitive": {
+          "default": false,
+          "title": "Case Sensitive",
+          "type": "boolean"
+        },
+        "language": {
+          "default": null,
+          "enum": [
+            "sql",
+            "dax",
+            "kql"
+          ],
+          "title": "Language",
+          "type": "string"
+        }
+      },
+      "required": [
+        "values"
+      ],
+      "title": "ForbiddenQuerySpec",
       "type": "object"
     },
     "GEvalSpec": {
@@ -992,6 +1044,50 @@
         }
       },
       "title": "PercentageChangeSpec",
+      "type": "object"
+    },
+    "QuerySpec": {
+      "additionalProperties": false,
+      "properties": {
+        "values": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Values",
+          "type": "array"
+        },
+        "mode": {
+          "default": "all",
+          "enum": [
+            "all",
+            "any"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "case_sensitive": {
+          "default": false,
+          "title": "Case Sensitive",
+          "type": "boolean"
+        },
+        "language": {
+          "default": null,
+          "enum": [
+            "sql",
+            "dax",
+            "kql"
+          ],
+          "title": "Language",
+          "type": "string"
+        }
+      },
+      "required": [
+        "values"
+      ],
+      "title": "QuerySpec",
       "type": "object"
     },
     "RankingSpec": {
