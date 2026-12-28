@@ -104,13 +104,8 @@ or service failure returns exit code 3 and leaves the draft unwritten.
 
 ## Measure owner effort
 
-The example demonstrates the workflow. A timed data-owner pilot is still pending.
-For each reviewer, match two sets of questions by metric, filter and reporting
-period. Prepare one manually and one with assistance. Alternate assignments across
-reviewers. Verify both suites against the same independent evidence.
-
-Record active minutes for source preparation, drafting, verification and corrections,
-including rejected proposals. Track model wait time and engineering work separately.
-For each method, report the sample size, total active minutes, accepted cases,
-minutes per accepted case, distinct questions covered, paraphrases, incorrect
-checks and unresolved cases. Leave the per-case figure undefined if none were accepted.
+Use `benchmark time` to record minutes for each preparation session. Then use
+`benchmark pilot` to compare manual and assisted suites against a separate
+control. The [pilot guide](benchmark-pilot.md) includes the timing procedure,
+a paired plan and expected results for a synthetic exercise. The timed study
+with data owners remains open.

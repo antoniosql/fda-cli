@@ -568,7 +568,7 @@ def build_parser() -> argparse.ArgumentParser:
     i.set_defaults(func=cmd_import)
 
     configure_benchmark(
-        sub.add_parser("benchmark", help="draft, review and export benchmark cases")
+        sub.add_parser("benchmark", help="draft, review, export and measure benchmark preparation")
     )
 
     rp = sub.add_parser("report", help="render Markdown or JUnit from saved results offline")

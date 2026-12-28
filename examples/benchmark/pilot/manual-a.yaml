@@ -1,0 +1,22 @@
+# Fictional manual submission for group A.
+version: 1
+agent: sales
+cases:
+  - id: q1-revenue
+    question: What was our originally reported net revenue in euros for Q1 2025?
+    expect:
+      - numeric:
+          value: 8200000
+          scope: {metric: net revenue, period: Q1 2025, unit: EUR}
+  - id: q1-revenue-alt
+    question: In EUR, how much net revenue did we first report for Q1 2025?
+    expect:
+      - numeric:
+          value: 8200000
+          scope: {metric: net revenue, period: Q1 2025, unit: EUR}
+  - id: q1-orders
+    question: What was the total number of orders for Spain in Q1 2025?
+    expect:
+      - numeric:
+          value: 4280
+          scope: {metric: orders, period: Q1 2025, filters: [Spain]}

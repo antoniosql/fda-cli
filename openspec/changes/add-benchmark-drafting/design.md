@@ -1,6 +1,6 @@
 # Assisted benchmark preparation
 
-**Proposed for v0.2 · R41.** A data owner chooses the business questions that
+**v0.2 · R41.** A data owner chooses the business questions that
 matter and verifies the answers. The CLI drafts question variants and checks,
 then converts approved cases to suite YAML.
 
@@ -50,3 +50,6 @@ work separately. Report total owner time, accepted cases, minutes per accepted
 case and business questions covered. Count paraphrases separately from distinct
 questions. Check both suites against the same independent evidence before comparing
 time. Report the sample size and unresolved cases alongside any estimate.
+
+See the [pilot guide](../../../docs/benchmark-pilot.md) for timer commands,
+assignment checks, a fictional exercise and the comparison rules.

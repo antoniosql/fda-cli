@@ -1131,7 +1131,7 @@ wheels = [
 
 [[package]]
 name = "fda-cli"
-version = "0.2.0.dev7"
+version = "0.2.0.dev8"
 source = { editable = "." }
 dependencies = [
     { name = "azure-identity" },

@@ -11,4 +11,6 @@ with a named pytest comment such as `# R41 scenario: Recheck edited cases`.
 
 The [walkthrough](../../../docs/benchmark-drafting.md) uses fictional data. Offline
 tests cover the four scenarios, including optional model calls with a mock transport.
-Owner review time and comparative accuracy remain unmeasured.
+The [measurement procedure](../../../docs/benchmark-pilot.md) has been exercised
+with fictional times, two reviewers and an intentional check error. Task 5
+remains open for observed owner time and accuracy with real reviewers.

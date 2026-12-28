@@ -1,0 +1,35 @@
+# Fictional report extracts for benchmark draft. Each assisted session reviews one quarter.
+version: 1
+agent: sales
+requests:
+  - id: q1-revenue
+    definition: Net revenue is invoiced sales less discounts and returns across all markets.
+    question: What net revenue in EUR did Finance originally report for Q1 2025?
+    scope: {metric: net revenue, period: Q1 2025, unit: EUR}
+    revision: originally reported
+  - id: q1-orders
+    question: How many orders were placed in Spain in Q1 2025?
+    scope: {metric: orders, period: Q1 2025, filters: [Spain]}
+  - id: q2-revenue
+    definition: Net revenue is invoiced sales less discounts and returns across all markets.
+    question: What net revenue in EUR did Finance originally report for Q2 2025?
+    scope: {metric: net revenue, period: Q2 2025, unit: EUR}
+    revision: originally reported
+  - id: q2-orders
+    question: How many orders were placed in Spain in Q2 2025?
+    scope: {metric: orders, period: Q2 2025, filters: [Spain]}
+evidence:
+  - source: Finance Q1 report, row 7
+    scope: {metric: net revenue, period: Q1 2025, unit: EUR}
+    revision: originally reported
+    value: 8200000
+  - source: Sales Q1 report, Spain row
+    scope: {metric: orders, period: Q1 2025, filters: [Spain]}
+    value: 4280
+  - source: Finance Q2 report, row 7
+    scope: {metric: net revenue, period: Q2 2025, unit: EUR}
+    revision: originally reported
+    value: 10000000
+  - source: Sales Q2 report, Spain row
+    scope: {metric: orders, period: Q2 2025, filters: [Spain]}
+    value: 5320

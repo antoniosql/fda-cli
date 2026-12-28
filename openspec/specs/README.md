@@ -22,6 +22,8 @@ Implemented capabilities with archived changes.
   project and conflict handling.
 - [Versioned numeric references (R40)](versioned-references/spec.md) selects
   approved figures and identifies comparisons affected by revised data.
+- [Benchmark preparation pilot (R41)](benchmark-pilot/spec.md) covers activity
+  timing, paired assignments and independent checks of both methods.
 - [Analytical checks (R42)](analytical-checks/spec.md) covers rankings, sets,
   table cells, numeric ranges, percentage changes and calendar intervals.
 - [Dynamic numeric references (R43)](dynamic-references/spec.md) covers reviewed

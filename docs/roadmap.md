@@ -48,8 +48,10 @@ The [metrics change](../openspec/changes/add-evaluation-metrics/proposal.md) and
 - [Draft benchmark cases](benchmark-drafting.md)
   from KPI definitions, report exports or frequently asked questions supplied by
   the team. Let the data owner edit, approve or reject each question and check.
-  Export only approved cases with independently verified answers (R41). The
-  [timed owner pilot](../openspec/changes/add-benchmark-drafting/tasks.md) is pending.
+  Export only approved cases with independently verified answers (R41).
+  [Measure preparation time, accuracy and coverage](benchmark-pilot.md) using
+  a separate control. The synthetic exercise is complete. The [timed owner
+  pilot](../openspec/changes/add-benchmark-drafting/tasks.md) is pending.
 - Test [restated quarters](versioned-references.md)
   against the original figure, the latest approved revision or the figure known at a
   specified time. Flag stale expectations separately from agent regressions (R40).

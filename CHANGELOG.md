@@ -2,7 +2,19 @@
 
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and semantic versioning.
 
-## [0.2.0.dev7] - Unreleased
+## [0.2.0.dev8] - Unreleased
+
+### Added
+
+- [Measure benchmark preparation](docs/benchmark-pilot.md) with `benchmark time`
+  and `benchmark pilot`. Record active owner time separately from model waits
+  and engineering. Check manual and assisted suites against a common control
+  and compare effort, accuracy and verified coverage offline.
+- The [synthetic exercise](examples/benchmark/pilot/pilot.yaml) uses two
+  fictional reviewers and includes a deliberate transcription error. A timed
+  study with data owners remains open.
+
+## [0.2.0.dev7] - Local development build
 
 ### Added
 

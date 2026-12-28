@@ -1,0 +1,22 @@
+# Fictional manual submission for group B with one deliberate transcription error.
+version: 1
+agent: sales
+cases:
+  - id: q2-revenue
+    question: What was our originally reported net revenue in euros for Q2 2025?
+    expect:
+      - numeric:
+          value: 10000000
+          scope: {metric: net revenue, period: Q2 2025, unit: EUR}
+  - id: q2-revenue-alt
+    question: In EUR, how much net revenue did we first report for Q2 2025?
+    expect:
+      - numeric:
+          value: 1000000  # One zero omitted to exercise the independent audit.
+          scope: {metric: net revenue, period: Q2 2025, unit: EUR}
+  - id: q2-orders
+    question: What was the total number of orders for Spain in Q2 2025?
+    expect:
+      - numeric:
+          value: 5320
+          scope: {metric: orders, period: Q2 2025, filters: [Spain]}

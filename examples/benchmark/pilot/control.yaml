@@ -1,0 +1,29 @@
+# Independent fictional controls for the audit. Keep this file outside the drafting step.
+version: 1
+agent: sales
+requests:
+  - id: q1-revenue
+    scope: {metric: net revenue, period: Q1 2025, unit: EUR}
+    revision: originally reported
+  - id: q1-orders
+    scope: {metric: orders, period: Q1 2025, filters: [Spain]}
+  - id: q2-revenue
+    scope: {metric: net revenue, period: Q2 2025, unit: EUR}
+    revision: originally reported
+  - id: q2-orders
+    scope: {metric: orders, period: Q2 2025, filters: [Spain]}
+evidence:
+  - source: Approved Q1 accounts, net revenue across all markets
+    scope: {metric: net revenue, period: Q1 2025, unit: EUR}
+    revision: originally reported
+    value: 8200000
+  - source: Spain order register, distinct order IDs for Q1
+    scope: {metric: orders, period: Q1 2025, filters: [Spain]}
+    value: 4280
+  - source: Approved Q2 accounts, net revenue across all markets
+    scope: {metric: net revenue, period: Q2 2025, unit: EUR}
+    revision: originally reported
+    value: 10000000
+  - source: Spain order register, distinct order IDs for Q2
+    scope: {metric: orders, period: Q2 2025, filters: [Spain]}
+    value: 5320

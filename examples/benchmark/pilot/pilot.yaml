@@ -1,0 +1,26 @@
+# Fictional reviewers and timings for a reproducible exercise.
+version: 1
+sample: synthetic
+material: control.yaml
+pairs:
+  - {a: q1-revenue, b: q2-revenue}
+  - {a: q1-orders, b: q2-orders}
+reviewers:
+  - id: reader-1
+    manual:
+      group: a
+      suite: manual-a.yaml
+      minutes: {preparation: 3, drafting: 6, verification: 5, corrections: 2, model_wait: 0, engineering: 0.5}
+    assisted:
+      group: b
+      suite: assisted-b.yaml
+      minutes: {preparation: 2, drafting: 2, verification: 5, corrections: 1, model_wait: 0, engineering: 1}
+  - id: reader-2
+    manual:
+      group: b
+      suite: manual-b.yaml
+      minutes: {preparation: 2, drafting: 6, verification: 5, corrections: 1, model_wait: 0, engineering: 0.5}
+    assisted:
+      group: a
+      suite: assisted-a.yaml
+      minutes: {preparation: 2, drafting: 1, verification: 4, corrections: 1, model_wait: 0, engineering: 1}

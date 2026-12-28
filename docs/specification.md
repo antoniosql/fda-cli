@@ -290,6 +290,10 @@ Preserve the absolute rules, private evidence and offline decision.
 Produce [reviewable questions and scoped checks](benchmark-drafting.md) from
 selected material. Model calls require explicit opt-in. Export only approved
 cases with independent evidence into a new suite. Edits invalidate approval.
+For the [paired pilot](../openspec/specs/benchmark-pilot/spec.md), record
+owner time by activity and [compare manual and assisted checks](benchmark-pilot.md)
+against a common control. Report accuracy and coverage alongside effort.
+Keep synthetic measurements distinct from observed sessions.
 
 **[R42 · Analytical checks](../openspec/specs/analytical-checks/spec.md).**
 Evaluate [structured answers](analytical-evaluation.md#check-rankings-and-table-cells)
@@ -421,6 +425,8 @@ for selecting a different configuration, preparing credentials and using the opt
 | `fda-cli validate [paths]` | Validate suites offline. Use `--references` for approval history and `--reference-queries` for a reviewed query catalog |
 | `fda-cli import ground_truth.csv --agent sales` | Create a suite for review |
 | `fda-cli benchmark draft`, `review`, `export` | Prepare and review local material, then create a suite of approved cases |
+| `fda-cli benchmark time --out FILE` | Time one manual or assisted session by activity |
+| `fda-cli benchmark pilot PLAN --out DIR` | Compare time, verified coverage and check accuracy offline |
 | `fda-cli run --agent sales --env local` | Evaluate a published agent. Optional flags include `--tags`, `--severity`, `--references`, `--reference-queries`, `--baseline`, `--out` and `--details` |
 | `fda-cli identities validate PLAN` | Check the profiles, source control and matching questions offline |
 | `fda-cli identities run PLAN --out DIR` | Run the approved control and questions under each profile within one question budget |

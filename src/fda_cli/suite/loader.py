@@ -84,7 +84,7 @@ def _suite_timestamp(constructor: Any, node: Any) -> object:
         return object()
 
 
-def load_file(path: Path) -> tuple[Suite | None, Any, list[Problem]]:
+def load_file(path: Path, *, strict: bool | None = None) -> tuple[Suite | None, Any, list[Problem]]:
     yaml = YAML(typ="rt")
     yaml.constructor.yaml_constructors = {
         **yaml.constructor.yaml_constructors,
@@ -99,7 +99,7 @@ def load_file(path: Path) -> tuple[Suite | None, Any, list[Problem]]:
         message = "invalid suite YAML. Check indentation and syntax."
         return None, None, [Problem(str(path), line + 1 if line is not None else None, message)]
     try:
-        return Suite.model_validate(raw), raw, []
+        return Suite.model_validate(raw, strict=strict), raw, []
     except ValidationError as exc:
         problems = [
             Problem(str(path), _line_of(raw, e["loc"]), _format_error(dict(e)))
@@ -114,6 +114,7 @@ def load_suites(
     agent: str | None = None,
     tags: Sequence[str] = (),
     severities: Sequence[Severity] = (),
+    strict: bool | None = None,
 ) -> LoadResult:
     """Load every suite under `paths`, validate it and apply filters (R1, R2)."""
     result = LoadResult()
@@ -121,7 +122,7 @@ def load_suites(
     groups: dict[tuple[str, str], list[ResolvedCase]] = {}
     locations: dict[tuple[str, str], tuple[int, int | None]] = {}
     for f in discover(paths):
-        suite, raw, problems = load_file(f)
+        suite, raw, problems = load_file(f, strict=strict)
         result.problems.extend(problems)
         if suite is None:
             continue

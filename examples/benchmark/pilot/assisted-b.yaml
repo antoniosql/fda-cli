@@ -1,0 +1,31 @@
+version: 1
+agent: sales
+cases:
+  - id: q2-revenue
+    question: What net revenue in EUR did Finance originally report for Q2 2025?
+    expect:
+      - numeric:
+          value: 10000000.0
+          scope:
+            metric: net revenue
+            period: Q2 2025
+            unit: EUR
+  - id: q2-revenue-alt
+    question: How much was net revenue for Q2 2025 in EUR (originally reported)?
+    expect:
+      - numeric:
+          value: 10000000.0
+          scope:
+            metric: net revenue
+            period: Q2 2025
+            unit: EUR
+  - id: q2-orders
+    question: How many orders were placed in Spain in Q2 2025?
+    expect:
+      - numeric:
+          value: 5320.0
+          scope:
+            metric: orders
+            period: Q2 2025
+            filters:
+              - Spain

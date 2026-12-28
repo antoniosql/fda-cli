@@ -6,7 +6,8 @@ Define questions in YAML, check analytical answers, measure how often they vary 
 a new run with one you trust. Run the CLI from your terminal against a **published agent**
 through its MCP endpoint.
 
-**v0.2.0.dev7 · In development.** This checkout adds
+**v0.2.0.dev8 · In development.** This checkout adds
+[benchmark timing and quality comparisons](docs/benchmark-pilot.md),
 [checks on generated SQL, DAX and KQL](docs/generated-queries.md),
 [conversations and follow-up questions](docs/conversations.md),
 [response time comparisons and MCP task recovery](docs/performance-and-recovery.md),
@@ -28,7 +29,7 @@ Use Python 3.11+ and pip. From the directory containing the development wheel, r
 the following commands. The wheel includes all scorers and starter files.
 
 ```sh
-python -m pip install ./fda_cli-0.2.0.dev7-py3-none-any.whl
+python -m pip install ./fda_cli-0.2.0.dev8-py3-none-any.whl
 fda-cli --version
 ```
 
@@ -107,6 +108,15 @@ Only `--use-model` sends wording and KPI definitions to a model.
 ```sh
 fda-cli benchmark draft examples/benchmark/revenue.yaml --out out/review.yaml
 fda-cli benchmark review out/review.yaml
+```
+
+Compare the effort of preparing a benchmark manually and with assistance.
+The [synthetic exercise](docs/benchmark-pilot.md) checks both sets of suites
+against the same independent figures and reports time, accuracy and coverage.
+Use a new output directory for each comparison.
+
+```sh
+fda-cli benchmark pilot examples/benchmark/pilot/pilot.yaml --out out/pilot
 ```
 
 For figures that can change after publication, add `numeric.reference` to a
@@ -249,6 +259,7 @@ fda-cli calibrate --env-file .env examples/quickstart/calibration.yaml --config 
 | `validate` | Check files offline, flag checks that need generated queries and show conversation costs |
 | `import` | Convert a CSV containing `question` and `expected_answer` into YAML |
 | `benchmark draft`, `review`, `export` | Propose, verify and export scoped numeric cases into a new suite |
+| `benchmark time`, `pilot` | Record preparation time and compare manual and assisted suites offline |
 | `run` | Evaluate selected cases and apply configured thresholds |
 | `identities validate`, `run`, `report` | Compare source visibility and agent answers across isolated profiles |
 | `calibrate` | Compare judges against a local labelled file without asking Fabric |

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import io
+import json
 import os
 import sys
 from pathlib import Path
@@ -256,6 +257,30 @@ def _cmd_export(args: argparse.Namespace) -> int:
     return exit_codes.OK
 
 
+def _cmd_time(args: argparse.Namespace) -> int:
+    from fda_cli.benchmark_timer import run_timer
+
+    return run_timer(args.out)
+
+
+def _cmd_pilot(args: argparse.Namespace) -> int:
+    from fda_cli.benchmark_pilot import measure
+    from fda_cli.reporters.benchmark_pilot import render, summary
+    from fda_cli.suite.benchmark_pilot import load_pilot
+
+    result = measure(load_pilot(args.file))
+    payload = json.dumps(result, indent=2, allow_nan=False) + "\n"
+    report = render(result)
+    try:
+        args.out.mkdir(mode=0o700, parents=True, exist_ok=False)
+        _create(args.out / "pilot.json", payload)
+        _create(args.out / "pilot.md", report)
+    except (OSError, ConfigError):
+        raise ConfigError("cannot save pilot reports, choose a new output directory") from None
+    print(summary(result))
+    return exit_codes.OK
+
+
 def configure_benchmark(parser: argparse.ArgumentParser) -> None:
     commands = parser.add_subparsers(dest="benchmark_command", required=True)
     draft = commands.add_parser("draft", help="prepare a private review file from local YAML")
@@ -291,3 +316,22 @@ def configure_benchmark(parser: argparse.ArgumentParser) -> None:
         help="confirm approved ID and ID-alt pairs are equivalent in this language (e.g. en)",
     )
     export.set_defaults(func=_cmd_export)
+
+    timer = commands.add_parser(
+        "time",
+        help="time one manual or assisted session by activity",
+        description="Switch activities interactively. Use pause, finish or cancel at any time.",
+    )
+    timer.add_argument("--out", type=Path, required=True, help="new minutes YAML file")
+    timer.set_defaults(func=_cmd_time)
+
+    pilot = commands.add_parser(
+        "pilot",
+        help="compare manual and assisted preparation offline",
+        description="Audit both sets of fixed numeric checks against one independent control.",
+    )
+    pilot.add_argument("file", type=Path, metavar="PLAN", help="paired pilot plan in YAML")
+    pilot.add_argument(
+        "--out", type=Path, required=True, help="new directory for pilot.json and pilot.md"
+    )
+    pilot.set_defaults(func=_cmd_pilot)
