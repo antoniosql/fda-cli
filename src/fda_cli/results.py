@@ -13,6 +13,7 @@ from typing import Any, Literal
 from fda_cli import __version__
 from fda_cli.metrics import case_metrics, run_metrics
 from fda_cli.references import Evidence
+from fda_cli.suite.models import ConsistencySpec
 
 CaseStatus = Literal["pass", "fail", "unclear", "error", "not_run", "skipped", "incomplete"]
 SCHEMA_VERSION = 2
@@ -57,8 +58,11 @@ class CaseResult:
     references: dict[str, Evidence] = field(default_factory=dict)
     diagnostics: list[str] = field(default_factory=list)
     comparison_exclusion: str | None = None
+    consistency: dict[str, str] | None = None
 
     def __post_init__(self) -> None:
+        if self.consistency is not None:
+            self.consistency = ConsistencySpec.model_validate(self.consistency).model_dump()
         if not self.metrics:
             self.metrics = case_metrics(self.attempts, self.repeat)
 

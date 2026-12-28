@@ -7,7 +7,7 @@ from datetime import date
 from itertools import pairwise
 
 from fda_cli.assertions.base import EvalContext, Verdict, analytical_verdict, register
-from fda_cli.assertions.numeric import analytical_within, read_amount
+from fda_cli.assertions.numeric import analytical_within, observed_number, read_amount
 from fda_cli.suite.models import (
     DateIntervalSpec,
     NumericRangeSpec,
@@ -24,8 +24,8 @@ def check_range(
 ) -> Verdict:
     code, value, unit = read_amount(resp.text, spec.scope, mode="numeric_range")
     if value is not None:
-        code = "matched" if spec.min <= value <= spec.max else "outside_range"
-    return analytical_verdict("numeric_range", code, matched=value, unit=unit)
+        code = "matched" if spec.min <= float(value) <= spec.max else "outside_range"
+    return analytical_verdict("numeric_range", code, matched=observed_number(value), unit=unit)
 
 
 @register("percentage_change")
@@ -35,10 +35,10 @@ def check_change(
     scope = spec.scope.model_copy(update={"unit": "%"}) if spec.scope else NumericScope(unit="%")
     code, value, unit = read_amount(resp.text, scope, mode="percentage_change")
     if value is not None:
-        ok = analytical_within(value, spec.expected, spec.abs_tol, spec.rel_tol)
+        ok = analytical_within(float(value), spec.expected, spec.abs_tol, spec.rel_tol)
         code = "matched" if ok else "change_mismatch"
     return analytical_verdict(
-        "percentage_change", code, matched=value, expected=spec.expected, unit=unit
+        "percentage_change", code, matched=observed_number(value), expected=spec.expected, unit=unit
     )
 
 

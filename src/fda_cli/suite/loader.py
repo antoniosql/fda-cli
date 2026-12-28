@@ -12,6 +12,7 @@ from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
 from ruamel.yaml.error import YAMLError
 
+from fda_cli.suite.groups import group_errors
 from fda_cli.suite.models import ResolvedCase, Severity, Suite, resolve
 
 SUITE_GLOBS = ("*.yaml", "*.yml")
@@ -117,6 +118,8 @@ def load_suites(
     """Load every suite under `paths`, validate it and apply filters (R1, R2)."""
     result = LoadResult()
     seen: dict[tuple[str, str], str] = {}
+    groups: dict[tuple[str, str], list[ResolvedCase]] = {}
+    locations: dict[tuple[str, str], tuple[int, int | None]] = {}
     for f in discover(paths):
         suite, raw, problems = load_file(f)
         result.problems.extend(problems)
@@ -131,6 +134,9 @@ def load_suites(
                 )
                 continue
             seen[key] = str(f)
+            if case.consistency:
+                groups.setdefault((case.agent, case.consistency.group), []).append(case)
+                locations[key] = i, _line_of(raw, ["cases", i, "consistency"])
             if agent and case.agent != agent:
                 continue
             if tags and not set(tags) & set(case.tags):
@@ -138,4 +144,12 @@ def load_suites(
             if severities and case.severity not in severities:
                 continue
             result.cases.append(case)
+    # Validate all declared members. Filters can select a single valid variant.
+    for members in groups.values():
+        for index, message in group_errors(members):
+            member = members[index]
+            i, line = locations[member.agent, member.id]
+            result.problems.append(
+                Problem(member.suite_file, line, f"cases.{i}.consistency: {message}")
+            )
     return result

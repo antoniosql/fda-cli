@@ -492,6 +492,18 @@ class AssertionSpec(StrictModel):
 # --------------------------------------------------------------------------- cases and suites
 
 
+LanguageTag = Annotated[
+    str, Field(pattern=r"^[A-Za-z]{2,3}(?:-[A-Za-z]{4})?(?:-(?:[A-Za-z]{2}|[0-9]{3}))?$")
+]
+
+
+class ConsistencySpec(StrictModel):
+    """The author confirms that the questions in this group have equivalent intent."""
+
+    group: str = Field(pattern=CASE_ID_PATTERN)
+    language: LanguageTag
+
+
 class Case(StrictModel):
     model_config = ConfigDict(
         json_schema_extra={
@@ -516,6 +528,7 @@ class Case(StrictModel):
     id: str = Field(pattern=CASE_ID_PATTERN, description="Stable id; baseline key. Never rename.")
     question: str = Field(min_length=1)
     expect: list[AssertionSpec] = Field(min_length=1)
+    consistency: ConsistencySpec | SkipJsonSchema[None] = None
     expected_answer: Label | None = None
     severity: Severity | None = None
     tags: list[str] = Field(default_factory=list)
@@ -528,6 +541,13 @@ class Case(StrictModel):
     )
     reference_query: str | None = None
     turns: list[str] = Field(default_factory=list, description="Previous user turns (v0.2)")
+
+    @field_validator("consistency")
+    @classmethod
+    def _consistency(cls, value: ConsistencySpec | None) -> ConsistencySpec:
+        if value is None:
+            raise ValueError("consistency requires group and language")
+        return value
 
     @model_validator(mode="after")
     def _scores(self) -> Case:
@@ -570,6 +590,7 @@ class ResolvedCase:
     turns: tuple[str, ...]
     suite_file: str
     expected_answer: str | None = None
+    consistency: ConsistencySpec | None = None
 
     @property
     def needs_judge(self) -> bool:
@@ -593,6 +614,7 @@ def resolve(suite: Suite, suite_file: str) -> list[ResolvedCase]:
             turns=tuple(c.turns),
             suite_file=suite_file,
             expected_answer=c.expected_answer,
+            consistency=c.consistency,
         )
         for c in suite.cases
     ]

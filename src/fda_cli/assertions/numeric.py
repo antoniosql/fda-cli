@@ -87,6 +87,10 @@ _BOUNDARY = re.compile(r"[\n;!?]+|\.(?=\s|$)")
 _PERIOD = re.compile(r"(?<![\w.,])(?:q[1-4] \d{4}|\d{4}-(?:0[1-9]|1[0-2])|\d{4})(?![.,]\d|\w)")
 _SCALE = re.compile(r"\s*(?:k|m|bn|billion|thousand|mill(?:on|ones|ions?|ard)|mil)\b")
 UNITS = {"eur": ("eur", "€"), "usd": ("usd", "us$")}
+# Retain common currency codes in the evidence even without a required unit.
+CURRENCY_CODE = r"(?:aud|brl|cad|chf|clp|cny|cop|dkk|gbp|hkd|inr|jpy|mxn|nok|nzd|pln|sek|sgd|zar)"
+_CURRENCY_BEFORE = re.compile(r"(?<!\w)" + CURRENCY_CODE + r"\s*$")
+_CURRENCY_AFTER = re.compile(r"\s*(" + CURRENCY_CODE + r")(?!\w)")
 AMOUNT = re.compile(r"[-+−]?\d(?:[\d.,\u00a0\u202f']*\d)?")
 _NUMBER_FORMAT = re.compile(
     r"[-+−]?(?:\d+(?:[.,]\d+)?|\d{1,3}(?:,\d{3})+(?:\.\d+)?|"
@@ -117,7 +121,7 @@ def _digits(token: str, locale: str | None, *, strict: bool = True) -> str | Non
     return None
 
 
-def read_number(token: str, locale: str | None, *, strict: bool = True) -> float | None:
+def read_number(token: str, locale: str | None, *, strict: bool = True) -> Decimal | None:
     digits = _digits(token, locale, strict=strict)
     if digits is None:
         return None
@@ -125,7 +129,18 @@ def read_number(token: str, locale: str | None, *, strict: bool = True) -> float
         value = float(digits)
     except ValueError:
         return None
-    return value if math.isfinite(value) else None
+    return Decimal(digits) if math.isfinite(value) else None
+
+
+def observed_number(value: Decimal | None) -> str | float | None:
+    """Preserve exact private readings when two different amounts round to one float."""
+    if value is None:
+        return None
+    number = float(value)
+    if Decimal(str(number)) == value:
+        return number
+    digits = format(value, "f")
+    return digits.rstrip("0").rstrip(".") if "." in digits else digits
 
 
 def _periods(text: str, scope: NumericScope, unit: str | None) -> list[re.Match[str]]:
@@ -174,16 +189,16 @@ _INCREASE = re.compile(
 )
 
 
-def _signed_change(text: str, token: str, value: float) -> float | None:
+def _signed_change(text: str, token: str, value: Decimal) -> Decimal | None:
     if re.search(r"\b(?:not|no|never|nunca|\w+n['’]t)\b", text):
         return None
     down, up = _DECREASE.search(text), _INCREASE.search(text)
     if (down and up) or (down and token.startswith("+")) or (up and token.startswith(("-", "−"))):
         return None
-    return -abs(value) if down else value
+    return value.copy_abs().copy_negate() if down else value
 
 
-Reading = tuple[str, float | Decimal | None, str | None]
+Reading = tuple[str, Decimal | None, str | None]
 ReadingMode = Literal["numeric", "numeric_range", "percentage_change", "query"]
 
 
@@ -235,6 +250,11 @@ def _statement(
     bound_unit = unit or next((u for u in ("eur", "usd", "%", "$") if _unit(text, amount, u)), None)
     if mode != "numeric" and _uncertain_amount(text, amount, bound_unit):
         return "ambiguous_format", None, None
+    if not bound_unit:
+        if prefix := _CURRENCY_BEFORE.search(text[: amount.start()]):
+            bound_unit = prefix.group().strip()
+        elif suffix := _CURRENCY_AFTER.match(text[amount.end() :]):
+            bound_unit = suffix.group(1)
     locale = scope.locale if scope else None
     if mode == "query":
         digits = _digits(amount.group(), locale)
@@ -290,19 +310,16 @@ def _scoped(
             code,
             {**details, "reason_code": code},
         )
-    ok = within(value, expected, spec.abs_tol, spec.rel_tol)
+    # Keep R9's float tolerance semantics for static checks and R43's decimal
+    # semantics for live queries. R44 needs the unrounded observation for both.
+    actual = value if mode == "query" else float(value)
+    ok = within(actual, expected, spec.abs_tol, spec.rel_tol)
     code = "matched" if ok else "value_mismatch"
-    # Preserve the JSON number for ordinary figures. Use a decimal string if a
-    # float would conflate distinct high-precision readings in R27 agreement.
-    matched: str | float = float(value)
-    if isinstance(value, Decimal) and Decimal(str(matched)) != value:
-        digits = format(value, "f")
-        matched = digits.rstrip("0").rstrip(".") if "." in digits else digits
     return Verdict(
         "numeric",
         "pass" if ok else "fail",
         code,
-        {**details, "matched": matched, "reason_code": code},
+        {**details, "matched": observed_number(value), "reason_code": code},
     )
 
 

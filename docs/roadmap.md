@@ -52,10 +52,12 @@ The [metrics change](../openspec/changes/add-evaluation-metrics/proposal.md) and
 - Read [dynamic references from SQL, DAX and KQL](dynamic-references.md) for scoped
   numeric checks. Reuse each observation across attempts and compare only
   compatible snapshots (R43).
+- Compare [paraphrases and translations](variant-consistency.md) by verdict and
+  observed value. Identify conflicting cases and optionally fail the run (R44).
 
 **Planned**
 
-- Compare paraphrases and languages. Explore follow-up questions if the endpoint preserves
+- Explore follow-up questions if the endpoint preserves
   context (R7) and generated-query checks when the execution mode exposes steps (R11).
 - Compare representative identities and row-level security contexts without mixing their
   baselines. Automate the comparison of identical questions under distinct identities.

@@ -11,7 +11,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import TypeVar
 
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
 
@@ -19,8 +19,9 @@ from fda_cli import exit_codes
 from fda_cli.config import DEFAULT_CONFIG_FILE, Config, ConfigError, load_config
 from fda_cli.judge_usage import JudgeFailure
 from fda_cli.suite.benchmark import Candidate, Draft, Material, ProposedNumeric, Request
+from fda_cli.suite.groups import group_error
 from fda_cli.suite.loader import Problem, _format_error, _line_of
-from fda_cli.suite.models import StrictModel, Suite
+from fda_cli.suite.models import ConsistencySpec, LanguageTag, StrictModel, Suite, resolve
 
 T = TypeVar("T", bound=StrictModel)
 
@@ -191,21 +192,60 @@ def _cmd_review(args: argparse.Namespace) -> int:
     raise ConfigError(f"unknown benchmark case id {selected}")
 
 
+def _approved_paraphrases(draft: Draft, language: str) -> dict[str, ConsistencySpec]:
+    try:
+        TypeAdapter(LanguageTag).validate_python(language)
+    except ValidationError:
+        raise ConfigError(
+            "--group-paraphrases requires a language tag such as en or es-ES"
+        ) from None
+
+    groups: dict[str, ConsistencySpec] = {}
+    # Pair before filtering approvals so a lone alternate cannot be mistaken
+    # for the original of another request whose ID ends in -alt-alt.
+    remaining = {c.id: c for c in draft.candidates}
+    for key in sorted(remaining, key=len):
+        if key not in remaining:
+            continue
+        original = remaining[key]
+        alternate = remaining.pop(f"{key}-alt", None)
+        if not alternate or original.state != "approved" or alternate.state != "approved":
+            continue
+        if original.revision != alternate.revision:
+            raise ConfigError(f"cannot group {key} and {alternate.id} with different revisions")
+        groups[key] = groups[alternate.id] = ConsistencySpec(group=key, language=language)
+    return groups
+
+
 def _cmd_export(args: argparse.Namespace) -> int:
     draft = _reviewed(args.file)
+    language = args.group_paraphrases
+    groups = _approved_paraphrases(draft, language) if language is not None else {}
     cases = []
     for candidate in draft.candidates:
         if candidate.state != "approved":
             continue
         numeric = candidate.numeric.model_dump(exclude_none=True)
         numeric["value"] = draft.supporting_rows(candidate)[0].value
-        cases.append(
-            {"id": candidate.id, "question": candidate.question, "expect": [{"numeric": numeric}]}
-        )
+        case: dict[str, object] = {
+            "id": candidate.id,
+            "question": candidate.question,
+            "expect": [{"numeric": numeric}],
+        }
+        if candidate.id in groups:
+            case["consistency"] = groups[candidate.id]
+        cases.append(case)
     if not cases:
         raise ConfigError("no approved cases with verified evidence")
     try:
         suite = Suite.model_validate({"version": 1, "agent": draft.agent, "cases": cases})
+        if groups:
+            resolved = {c.id: c for c in resolve(suite, str(args.out))}
+            for key, metadata in groups.items():
+                if key == metadata.group:
+                    error = group_error([resolved[key], resolved[f"{key}-alt"]])
+                    if error:
+                        raise ConfigError(f"cannot group {key} and {key}-alt. {error}")
         text = _yaml(suite, exclude_unset=True)
         if Suite.model_validate(YAML(typ="rt").load(text)) != suite:
             raise ConfigError("export would change the reviewed cases")
@@ -245,4 +285,9 @@ def configure_benchmark(parser: argparse.ArgumentParser) -> None:
     )
     export.add_argument("file", type=Path, help="private draft")
     export.add_argument("--out", type=Path, required=True, help="new suite YAML")
+    export.add_argument(
+        "--group-paraphrases",
+        metavar="LANGUAGE",
+        help="confirm approved ID and ID-alt pairs are equivalent in this language (e.g. en)",
+    )
     export.set_defaults(func=_cmd_export)

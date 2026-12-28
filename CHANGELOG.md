@@ -2,7 +2,16 @@
 
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and semantic versioning.
 
-## [0.2.0.dev2] - Unreleased
+## [0.2.0.dev3] - Unreleased
+
+### Added
+
+- [Consistency across paraphrases and languages](docs/variant-consistency.md).
+  Compare verdicts and observed values for explicitly grouped questions, inspect
+  disagreements by case ID and optionally fail the run with `gate.fail_on_inconsistent`.
+- `benchmark export --group-paraphrases en` groups approved pairs for evaluation.
+
+## [0.2.0.dev2] - Local development build
 
 ### Added
 

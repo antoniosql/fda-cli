@@ -6,7 +6,8 @@ Define questions in YAML, check analytical answers, measure how often they vary 
 a new run with one you trust. Run the CLI from your terminal against a **published agent**
 through its MCP endpoint.
 
-**v0.2.0.dev2 · In development.** This checkout adds [dynamic SQL, DAX and KQL references](docs/dynamic-references.md),
+**v0.2.0.dev3 · In development.** This checkout adds [consistency across paraphrases and languages](docs/variant-consistency.md),
+[dynamic SQL, DAX and KQL references](docs/dynamic-references.md),
 [analytical checks](docs/analytical-evaluation.md#check-rankings-and-table-cells),
 [benchmark drafting and review](docs/benchmark-drafting.md) and
 [versioned numeric references](docs/versioned-references.md). The data-owner
@@ -24,7 +25,7 @@ Use Python 3.11+ and pip. From the directory containing the development wheel, r
 the following commands. The wheel includes all scorers and starter files.
 
 ```sh
-python -m pip install ./fda_cli-0.2.0.dev2-py3-none-any.whl
+python -m pip install ./fda_cli-0.2.0.dev3-py3-none-any.whl
 fda-cli --version
 ```
 
@@ -121,6 +122,18 @@ Check all three examples offline without a database driver or credentials.
 
 ```sh
 fda-cli validate --config examples/dynamic/fda-cli.yaml --reference-queries examples/dynamic/queries.yaml
+```
+
+## Compare paraphrases and languages
+
+Give equivalent questions a common `consistency.group` and set `consistency.language`
+on each case. The [English and Spanish example](examples/consistency/suite.yaml)
+compares two English phrasings with one translation. A difference of one euro can
+pass every check and still show up in the [value comparison](docs/variant-consistency.md).
+Enable `gate.fail_on_inconsistent` to make a disagreement fail the run.
+
+```sh
+fda-cli validate --config examples/consistency/fda-cli.yaml
 ```
 
 ## Evaluate a published agent

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from typing import Any
+
+from fda_cli.consistency import KINDS
 from fda_cli.results import CaseResult, RunResult
 
 _DIAGNOSTICS = (
@@ -51,8 +54,8 @@ def rate(value: float | None) -> str:
     return "n/a" if value is None else f"{value:.1%}"
 
 
-def metrics_summary(result: RunResult) -> list[str]:
-    m = result.metrics
+def metrics_summary(result: RunResult, *, metrics: dict[str, Any] | None = None) -> list[str]:
+    m = result.metrics if metrics is None else metrics
     counts = m["counts"]
     planned = m["planned"] if m["planned"] is not None else "?"
     rows = [
@@ -82,6 +85,62 @@ def metrics_summary(result: RunResult) -> list[str]:
     tokens = usage.judge_tokens if usage.judge_tokens is not None else "n/a"
     rows.append(f"{usage.judge_calls} judge calls · {tokens} tokens")
     return rows
+
+
+def _agreement(counts: dict[str, Any]) -> str:
+    return f"{rate(counts['rate'])} ({counts['matching']}/{counts['pairs']})"
+
+
+def consistency_summary(stats: dict[str, Any], *, markdown: bool = False) -> list[str]:
+    """Share only counts, author-defined identifiers and fixed comparison labels."""
+    lines = []
+    if markdown:
+        lines += [
+            "| Question pairs | Selected | Matching verdicts | Matching values |",
+            "| --- | ---: | ---: | ---: |",
+        ]
+    for kind in KINDS:
+        counts = stats[kind]
+        n = counts["total"]
+        verdicts, values = (_agreement(counts[key]) for key in ("verdict", "value"))
+        if markdown:
+            lines.append(f"| {kind.title()} | {n} | {verdicts} | {values} |")
+        else:
+            lines.append(
+                f"{kind.title()} · {n} selected {'pair' if n == 1 else 'pairs'} · "
+                f"matching verdicts {verdicts} · matching values {values}"
+            )
+    if markdown:
+        lines.append("")
+    reasons = {
+        "non_decisive": "no decisive verdict",
+        "unstable_verdict": "unstable verdict",
+        "incomplete": "missing attempts",
+        "missing_value": "missing value",
+        "unstable_value": "unstable value",
+        "different_units": "different units",
+    }
+    for group in stats["groups"]:
+        members = group["members"]
+        headline = (
+            group["group"] + " · " + ", ".join(f"{name} ({lang})" for name, lang in members.items())
+        )
+        if not group["comparisons"]:
+            headline += " · no selected pair"
+        lines.append(("- " if markdown else "") + headline)
+        for pair in group["comparisons"]:
+            issues = []
+            if pair["verdict"] == "different":
+                issues.append("different verdicts")
+            if pair["value"] == "different":
+                issues.append("different values")
+            if reason := pair["reason"]:
+                measure = "pair" if pair["verdict"] == "unavailable" else "value"
+                issues.append(f"{measure} unavailable ({reasons[reason]})")
+            if issues:
+                prefix = "  - " if markdown else "  "
+                lines.append(f"{prefix}{pair['left']} vs {pair['right']} · {', '.join(issues)}")
+    return lines
 
 
 def case_rates(case: CaseResult) -> str:

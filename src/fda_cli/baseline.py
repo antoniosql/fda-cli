@@ -6,6 +6,7 @@ import shutil
 from pathlib import Path
 
 from fda_cli.config import GateConfig
+from fda_cli.consistency import conflicts
 from fda_cli.metrics import changes
 from fda_cli.results import CaseResult, GateOutcome, RunResult
 
@@ -171,6 +172,13 @@ def evaluate_gate(current: RunResult, baseline: RunResult | None, cfg: GateConfi
         shaky = [c.id for c in current.cases if c.severity == "critical" and c.unstable]
         if shaky:
             out.reasons.append(f"critical cases unstable: {', '.join(shaky)}")
+
+    if cfg.fail_on_inconsistent and (stats := current.metrics.get("consistency")):
+        for group in stats["groups"]:
+            if peers := conflicts(group):
+                out.reasons.append(
+                    f"inconsistent variants in {group['group']}: {', '.join(sorted(peers))}"
+                )
 
     not_run = [c.id for c in current.cases if c.status == "not_run"]
     if not_run:

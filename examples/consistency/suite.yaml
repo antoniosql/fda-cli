@@ -1,0 +1,30 @@
+version: 1
+agent: sales
+cases:
+  - id: revenue-en
+    question: What was our revenue in EUR for 2025?
+    tags: [english]
+    consistency: {group: annual-revenue, language: en}
+    expect:
+      - numeric:
+          scope: {metric: revenue, period: "2025", unit: EUR, locale: en-US}
+          value: 100
+          abs_tol: 1
+  - id: revenue-en-alt
+    question: How many euros of revenue did we earn during 2025?
+    tags: [english]
+    consistency: {group: annual-revenue, language: en-US}
+    expect:
+      - numeric:
+          scope: {metric: revenue, period: "2025", unit: EUR, locale: en-US}
+          value: 100
+          abs_tol: 1
+  - id: revenue-es
+    question: ¿Cuáles fueron nuestros ingresos en euros en 2025?
+    tags: [spanish]
+    consistency: {group: annual-revenue, language: es-ES}
+    expect:
+      - numeric:
+          scope: {metric: ingresos, period: "2025", unit: EUR, locale: es-ES}
+          value: 100
+          abs_tol: 1

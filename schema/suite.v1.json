@@ -260,6 +260,11 @@
           "title": "Expect",
           "type": "array"
         },
+        "consistency": {
+          "$ref": "#/$defs/ConsistencySpec",
+          "default": null,
+          "title": "Consistency"
+        },
         "expected_answer": {
           "anyOf": [
             {
@@ -380,6 +385,28 @@
         ]
       },
       "title": "Case",
+      "type": "object"
+    },
+    "ConsistencySpec": {
+      "additionalProperties": false,
+      "description": "The author confirms that the questions in this group have equivalent intent.",
+      "properties": {
+        "group": {
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+          "title": "Group",
+          "type": "string"
+        },
+        "language": {
+          "pattern": "^[A-Za-z]{2,3}(?:-[A-Za-z]{4})?(?:-(?:[A-Za-z]{2}|[0-9]{3}))?$",
+          "title": "Language",
+          "type": "string"
+        }
+      },
+      "required": [
+        "group",
+        "language"
+      ],
+      "title": "ConsistencySpec",
       "type": "object"
     },
     "DateIntervalSpec": {

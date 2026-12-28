@@ -40,6 +40,22 @@ returns exit code 2. Export checks the suite offline and keeps the private revie
 file separate. Validate the entire suite directory after adding the new file to
 catch ID collisions with other files.
 
+## Compare approved paraphrases
+
+If you verified that each original and its `-alt` question ask for the same
+figure in the same language, confirm the ID pairs and language at export.
+
+```bash
+fda-cli benchmark export out/review.yaml --group-paraphrases en --out out/paired.yaml
+```
+
+The two approved revenue questions now share
+`consistency: {group: q2-revenue, language: en}`. A lone approval stays ungrouped.
+Both questions must be distinct and use compatible checks and the same revision.
+The option applies one language tag to all pairs. Omit it for mixed languages
+or hand-edited IDs that no longer identify pairs. You can label the cases
+individually in the exported suite. See [how to compare the answers](variant-consistency.md).
+
 ## Prepare your own material
 
 - Set `version: 1` and name the `agent` that will eventually run the suite.

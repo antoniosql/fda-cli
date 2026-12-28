@@ -8,6 +8,8 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any
 
+from fda_cli.consistency import variant_metrics
+
 if TYPE_CHECKING:
     from fda_cli.assertions.base import EvalContext
     from fda_cli.config import JudgeConfig
@@ -148,6 +150,8 @@ def run_metrics(cases: list[CaseResult]) -> dict[str, Any]:
     for group in scores.values():
         group["mean"] = ratio(group.pop("sum"), group["count"])
     result["scores"] = scores
+    if consistency := variant_metrics(cases):
+        result["consistency"] = consistency
     return result
 
 

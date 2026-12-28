@@ -284,6 +284,13 @@ For `numeric.reference.selection: query`, resolve the expected number from a
 asking questions. Fail closed on missing or ambiguous observations. Require matching
 query, destination, identity, visibility, snapshot and amount for relative comparisons.
 
+**[R44 · Consistency across paraphrases and languages](../openspec/specs/variant-consistency/spec.md).**
+Compare [equivalent questions](variant-consistency.md) within an agent run. Count
+same-language and cross-language pairs separately. Report agreement on decisive
+verdicts and stable observed values, the eligible counts and the affected case IDs.
+An optional rule fails the run on a demonstrated disagreement. Keep the existing
+per-case verdicts, reference reads, budgets and baseline comparisons.
+
 ## Suite and configuration contracts
 
 A suite declares `version: 1`, the logical `agent` key and a nonempty `cases` list.
@@ -295,6 +302,7 @@ The loader uses the Pydantic models and resolves suite defaults before execution
 | --- | --- |
 | `id` | Required stable kebab-case identifier, unique within the agent |
 | `question` | Required natural-language question, phrased as a user would ask it |
+| `consistency` | Optional `group` ID and `language` tag for equivalent questions in the same agent |
 | `expect` | Required list of assertions. A skipped assertion supplies no evidence |
 | `expected_answer` | Required shared reference for `geval` and `factual_correctness` |
 | `severity` | `critical`, `major` (default) or `minor` |
@@ -351,6 +359,7 @@ shows optional judge settings, run limits, thresholds, baseline and report optio
 | `judge.protocol`, `judge.json_mode` | `auto`, `false` |
 | `judge.temperature` | Omitted for Responses, 0 for other protocols. Set `null` to omit it for any protocol |
 | `gate.fail_on_critical`, `gate.fail_on_unstable_critical` | `true`, `false` |
+| `gate.fail_on_inconsistent` | `false`. Enable to fail on a verdict or value disagreement within a group |
 | `gate.max_drop_pp`, `gate.max_new_failures` | 3, 0. Use `null` to disable a relative rule |
 | `baseline.store`, `baseline.path` | `file`, `.fda-cli/baselines`. Legacy `artifact` and `git` values are accepted. External storage is managed by the caller |
 | `report.comment_details` | `false`. This existing key controls Markdown answer excerpts during a run |

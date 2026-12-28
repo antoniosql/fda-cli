@@ -6,6 +6,7 @@ from fda_cli.reporters.summary import (
     case_counts,
     case_rates,
     check_summary,
+    consistency_summary,
     metrics_summary,
     percentage,
 )
@@ -54,12 +55,20 @@ def render(result: RunResult, gate: GateOutcome | None, *, details: bool = False
             lines.append(f"- Warning · {warning}")
     lines.append("")
 
+    metrics = result.metrics
     lines += [
         "## Attempt and judge metrics",
         "",
-        *["- " + row for row in metrics_summary(result)],
+        *["- " + row for row in metrics_summary(result, metrics=metrics)],
         "",
     ]
+    if stats := metrics.get("consistency"):
+        lines += [
+            "## Consistency across questions",
+            "",
+            *consistency_summary(stats, markdown=True),
+            "",
+        ]
     groups = [
         ("Regressions", "regression"),
         ("Fixed", "fixed"),

@@ -120,6 +120,7 @@ class Runner:
             agent=case.agent,
             suite_file=case.suite_file,
             question=case.question,
+            consistency=case.consistency.model_dump() if case.consistency else None,
             severity=case.severity,
             tags=list(case.tags),
             policy=case.policy,

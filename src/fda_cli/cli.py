@@ -204,7 +204,13 @@ def cmd_run(args: argparse.Namespace) -> int:
     from fda_cli.query_catalog import bind_catalog, read_queries
     from fda_cli.references import load_history
     from fda_cli.reporters import junit, markdown
-    from fda_cli.reporters.summary import case_counts, diagnostics, metrics_summary, percentage
+    from fda_cli.reporters.summary import (
+        case_counts,
+        consistency_summary,
+        diagnostics,
+        metrics_summary,
+        percentage,
+    )
     from fda_cli.results import JsonlWriter, RunMeta, RunResult, git_context, now_iso
     from fda_cli.runner import FatalTargetError, Runner, question_plan
     from fda_cli.suite.loader import load_suites
@@ -351,8 +357,12 @@ def cmd_run(args: argparse.Namespace) -> int:
     status = "PASSED" if gate.passed else "FAILED"
     print(f"{args.agent} ({args.env}) · {case_counts(result)}")
     print(f"Pass rate {percentage(result.pass_rate)} · thresholds {status}")
-    for line in metrics_summary(result):
+    metrics = result.metrics
+    for line in metrics_summary(result, metrics=metrics):
         print(line)
+    if stats := metrics.get("consistency"):
+        for line in consistency_summary(stats):
+            print(line)
     for case in result.cases:
         if labels := diagnostics(case):
             print(f"  {case.id}: {', '.join(labels)}")

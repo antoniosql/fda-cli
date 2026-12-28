@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterator
+from decimal import Decimal
 
 from fda_cli.assertions.base import EvalContext, Verdict, analytical_verdict, register
 from fda_cli.assertions.numeric import (
@@ -11,6 +12,7 @@ from fda_cli.assertions.numeric import (
     UNITS,
     analytical_within,
     normalize_amounts,
+    observed_number,
     read_number,
 )
 from fda_cli.normalization import label_key, normalize
@@ -92,29 +94,32 @@ def column_values(text: str, column: str) -> tuple[list[str], str | None]:
     return _select(text, label_key(column))
 
 
-def _amount(cell: str, spec: TableCellSpec) -> tuple[float | None, str | None]:
+def _amount(cell: str, spec: TableCellSpec) -> tuple[Decimal | None, str | None, str | None]:
     text = label_key(normalize_amounts(cell))
     amounts = list(AMOUNT.finditer(text))
     if not amounts:
-        return None, "value_missing"
+        return None, None, "value_missing"
     if len(amounts) > 1:
-        return None, "ambiguous_value"
+        return None, None, "ambiguous_value"
     token = amounts[0]
     prefix, suffix = text[: token.start()].strip(), text[token.end() :].strip()
     if prefix and suffix:
-        return None, "ambiguous_format"
+        return None, None, "ambiguous_format"
     unit = prefix or suffix
     if spec.unit:
         expected = normalize(spec.unit)
         aliases = next((a for a in UNITS.values() if expected in a), (expected,))
         if unit == "$" and "usd" in aliases:
-            return None, "ambiguous_unit"
+            return None, None, "ambiguous_unit"
         if unit not in aliases:
-            return None, "unit_mismatch"
+            return None, None, "unit_mismatch"
     elif unit and unit not in ("%", "$") and not any(unit in a for a in UNITS.values()):
-        return None, "ambiguous_format"
+        return None, None, "ambiguous_format"
     amount = read_number(token.group(), spec.locale)
-    return (amount, None) if amount is not None else (None, "ambiguous_format")
+    if amount is None:
+        return None, None, "ambiguous_format"
+    observed = next((name for name, aliases in UNITS.items() if unit in aliases), unit or None)
+    return amount, observed, None
 
 
 @register("table_cell")
@@ -129,11 +134,15 @@ def check_table_cell(
     )
     if reason:
         return analytical_verdict("table_cell", reason)
-    value, reason = _amount(cells[0], spec)
+    value, unit, reason = _amount(cells[0], spec)
     if reason:
         return analytical_verdict("table_cell", reason, cell=cells[0])
     assert value is not None
-    ok = analytical_within(value, spec.value, spec.abs_tol, spec.rel_tol)
+    ok = analytical_within(float(value), spec.value, spec.abs_tol, spec.rel_tol)
     return analytical_verdict(
-        "table_cell", "matched" if ok else "value_mismatch", matched=value, cell=cells[0]
+        "table_cell",
+        "matched" if ok else "value_mismatch",
+        matched=observed_number(value),
+        unit=unit,
+        cell=cells[0],
     )

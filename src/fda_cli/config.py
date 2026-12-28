@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError, model_validator
 from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
 
@@ -110,6 +110,7 @@ class RunConfig(_Model):
 class GateConfig(_Model):
     fail_on_critical: bool = True
     fail_on_unstable_critical: bool = False
+    fail_on_inconsistent: StrictBool = False
     max_drop_pp: float | None = Field(default=3.0, ge=0)
     max_new_failures: int | None = Field(default=0, ge=0)
 
