@@ -9,6 +9,7 @@ from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any
 
 from fda_cli.consistency import variant_metrics
+from fda_cli.performance import latency_stats, slowest
 
 if TYPE_CHECKING:
     from fda_cli.assertions.base import EvalContext
@@ -76,7 +77,7 @@ def agreement(samples: Iterable[object]) -> dict[str, Any]:
 def _counts(attempts: list[Attempt], planned: int | None) -> dict[str, Any]:
     counts = Counter(a.status for a in attempts)
     eligible = counts["pass"] + counts["fail"] + counts["error"]
-    return {
+    result: dict[str, Any] = {
         "planned": planned,
         "started": len(attempts),
         "unstarted": planned - len(attempts) if planned is not None else None,
@@ -84,10 +85,23 @@ def _counts(attempts: list[Attempt], planned: int | None) -> dict[str, Any]:
         "decisive": eligible,
         "attempt_pass_rate": ratio(counts["pass"], eligible),
     }
+    recoveries = [
+        a.task_recoveries
+        for a in attempts
+        if type(a.task_recoveries) is int and a.task_recoveries >= 0
+    ]
+    if recoveries:
+        result["tasks"] = {
+            "completed": len(recoveries),
+            "recovered": sum(n > 0 for n in recoveries),
+            "recoveries": sum(recoveries),
+        }
+    return result
 
 
 def case_metrics(attempts: list[Attempt], planned: int | None) -> dict[str, Any]:
     result = _counts(attempts, planned)
+    result["latency"] = latency_stats(attempts)
     verdicts = agreement(a.status for a in attempts if a.status in {"pass", "fail"})
     result.update(verdict_consistency=verdicts["rate"], verdict_pairs=verdicts)
     values: dict[str, dict[str | None, list[object]]] = defaultdict(lambda: defaultdict(list))
@@ -117,6 +131,7 @@ def run_metrics(cases: list[CaseResult]) -> dict[str, Any]:
     )
     attempts = [a for c in cases for a in c.attempts]
     result = _counts(attempts, planned)
+    result["latency"] = {**latency_stats(attempts), "slowest": slowest(cases)}
     rates = [
         c.metrics["verdict_consistency"]
         for c in cases

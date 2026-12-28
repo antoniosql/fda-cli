@@ -2,7 +2,18 @@
 
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and semantic versioning.
 
-## [0.2.0.dev4] - Unreleased
+## [0.2.0.dev5] - Unreleased
+
+### Added
+
+- [Response time distributions and comparisons](docs/performance-and-recovery.md).
+  Inspect coverage, variability, percentiles and slow cases in saved runs.
+  Optionally fail the run on a high p95 or a regression against comparable cases.
+- Recover accepted [MCP tasks](docs/performance-and-recovery.md#recover-an-interrupted-task)
+  after a temporary interruption during the same run. Count successful recoveries
+  without saving task IDs. Live Fabric support remains unverified.
+
+## [0.2.0.dev4] - Local development build
 
 ### Added
 

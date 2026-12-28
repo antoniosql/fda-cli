@@ -22,6 +22,7 @@ class AgentResponse:
     steps: tuple[Step, ...] | None = None  # None when the mode cannot see the generated query
     raw: Mapping[str, Any] = field(default_factory=dict)
     raw_text: str | None = None  # Private evidence only when the evaluated text differs.
+    task_recoveries: int | None = None  # None for immediate responses. No server IDs.
 
 
 class TargetError(Exception):

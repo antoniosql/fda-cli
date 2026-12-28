@@ -57,14 +57,16 @@ The [metrics change](../openspec/changes/add-evaluation-metrics/proposal.md) and
 - Compare [identities and row-level visibility](identity-comparison.md) on the
   same questions. Check source counts before opening separate sessions and
   keep baselines isolated (R45). A successful live restricted read is still pending.
+- Measure [response times](performance-and-recovery.md), highlight slow cases and
+  optionally enforce absolute and relative p95 limits (R46).
+- [Resume accepted MCP tasks](performance-and-recovery.md#recover-an-interrupted-task)
+  after a dropped connection (R47). Local tests verify a single submission.
+  Check task support on a published Fabric endpoint when available.
 
 **Planned**
 
 - Explore follow-up questions if the endpoint preserves
   context (R7) and generated-query checks when the execution mode exposes steps (R11).
-- Resume long-running MCP tasks by server-issued ID after a dropped connection where
-  supported. Verify that recovery does not submit the same question twice.
-- Measure response time distributions and variation across attempts.
 
 **Benchmark preparation.** Start with a revenue KPI and a report export. Review
 two proposed phrasings and a question missing an approved figure. Export the

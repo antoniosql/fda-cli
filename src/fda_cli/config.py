@@ -113,6 +113,10 @@ class GateConfig(_Model):
     fail_on_inconsistent: StrictBool = False
     max_drop_pp: float | None = Field(default=3.0, ge=0)
     max_new_failures: int | None = Field(default=0, ge=0)
+    max_p95_latency_s: float | None = Field(default=None, ge=0, strict=True, allow_inf_nan=False)
+    max_latency_regression_pct: float | None = Field(
+        default=None, ge=0, strict=True, allow_inf_nan=False
+    )
 
 
 class BaselineConfig(_Model):

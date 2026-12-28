@@ -6,7 +6,9 @@ Define questions in YAML, check analytical answers, measure how often they vary 
 a new run with one you trust. Run the CLI from your terminal against a **published agent**
 through its MCP endpoint.
 
-**v0.2.0.dev4 · In development.** This checkout adds [identity and RLS comparisons](docs/identity-comparison.md),
+**v0.2.0.dev5 · In development.** This checkout adds
+[response time comparisons and MCP task recovery](docs/performance-and-recovery.md),
+[identity and RLS comparisons](docs/identity-comparison.md),
 [consistency across paraphrases and languages](docs/variant-consistency.md),
 [dynamic SQL, DAX and KQL references](docs/dynamic-references.md),
 [analytical checks](docs/analytical-evaluation.md#check-rankings-and-table-cells),
@@ -16,8 +18,8 @@ timing pilot is still pending. The examples use fictional data.
 
 **v0.1.0rc2 · Previous release candidate.** The [service principal smoke test](docs/live-validation.md#service-principal-smoke-test-on-2026-12-27)
 passed with a client secret. The [first-run timing check](openspec/changes/add-core-evaluation/tasks.md#6-release)
-on a fresh machine is still open. Conversation support, generated-query
-checks and task recovery by ID are planned for
+on a fresh machine is still open. Conversation support and generated-query
+checks are planned for
 [v0.2](docs/roadmap.md#v02--advanced-evaluation).
 
 ## Install
@@ -26,7 +28,7 @@ Use Python 3.11+ and pip. From the directory containing the development wheel, r
 the following commands. The wheel includes all scorers and starter files.
 
 ```sh
-python -m pip install ./fda_cli-0.2.0.dev4-py3-none-any.whl
+python -m pip install ./fda_cli-0.2.0.dev5-py3-none-any.whl
 fda-cli --version
 ```
 
@@ -170,6 +172,12 @@ The `kpi` case uses numeric and latency checks. The CLI reuses a healthy MCP ses
 across questions and sends each question without prior turns. The full suite also
 checks refusals and includes an optional LLM judge that requires
 [additional configuration](docs/local-evaluation.md#use-a-judge).
+
+The report shows response time percentiles, missing timings and the five slowest
+cases. You can [set p95 limits](docs/performance-and-recovery.md) for a run or
+for an increase over a baseline. If the endpoint supports MCP tasks and returns
+a task ID, the CLI can recover interrupted work during the same run. Live Fabric
+support for this protocol still needs verification.
 
 Open `out/first/report.md` to inspect the attempts. Once you have reviewed a run, you can
 save it as a reference and repeat the same test after changing the published agent.

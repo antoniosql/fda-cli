@@ -9,7 +9,7 @@ Facts from Microsoft's docs (Dec 2026, preview):
 Written against the MCP Python SDK 2.x (`streamable_http_client` + `create_mcp_http_client`).
 
 Successful calls share a transport session. Each request carries only its own question.
-Explicit conversation threads (R7) and resuming long-running tasks remain separate work.
+Servers offering task execution can continue accepted work across sessions (R47).
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import unquote, urlsplit
 
 from fda_cli.targets._mcp_session import McpSession
+from fda_cli.targets._mcp_tasks import ExpiredSession, TaskProgress
 from fda_cli.targets.base import AgentResponse, TargetError
 
 if TYPE_CHECKING:
@@ -183,22 +184,29 @@ class McpRemoteTarget:
         self._retries = retries
         self._current: McpSession | None = None
 
-    async def _call_once(self, session: McpSession, question: str) -> AgentResponse:
+    async def _call_once(
+        self, session: McpSession, question: str, progress: TaskProgress
+    ) -> AgentResponse:
         from mcp.types import TextContent
 
-        started = time.perf_counter()
-        async with asyncio.timeout(self._timeout_s):
-            result = await session.call(question)
-        elapsed = time.perf_counter() - started
+        loop = asyncio.get_running_loop()
+        started = progress.started if progress.started is not None else loop.time()
+        async with asyncio.timeout_at(started + self._timeout_s):
+            result = await session.call(question, progress, started)
+        elapsed = loop.time() - started
         text = "\n".join(b.text for b in result.content if isinstance(b, TextContent))
         if result.is_error:
             raise _fabric_failure(text)
+        if progress.task_id and re.search(rf"(?<!\w){re.escape(progress.task_id)}(?!\w)", text):
+            hint = "The MCP response exposed its task identifier. Check the service."
+            raise TargetError(hint, hint=hint)
         answer = _answer_text(text, result)
         return AgentResponse(
             text=answer,
             raw_text=text if answer != text else None,
             latency_s=elapsed,
             raw={"tool": session.tool},
+            task_recoveries=progress.recoveries if progress.task_id is not None else None,
         )
 
     async def ask(self, question: str, history: Sequence[str] = ()) -> AgentResponse:
@@ -208,6 +216,11 @@ class McpRemoteTarget:
 
         renewed = False
         retries = 0
+        progress = TaskProgress()
+
+        def deadline() -> float | None:
+            return progress.started + self._timeout_s if progress.started is not None else None
+
         while True:
             # Reserve the session before yielding control to another caller.
             old = self._current
@@ -218,18 +231,33 @@ class McpRemoteTarget:
             session.active += 1
             try:
                 if old is not None and old is not session and not old.active:
-                    await old.close()
-                return await self._call_once(session, question)
+                    await old.close(deadline=deadline())
+                return await self._call_once(session, question, progress)
             except Exception as exc:
-                status = _status_of(exc)
+                status = 401 if isinstance(exc, ExpiredSession) else _status_of(exc)
                 failure = _diagnose(exc, status)
+                if progress.task_id is not None and status == 404:
+                    hint = "The accepted MCP task is no longer available. Check server retention."
+                    failure = TargetError(hint, hint=hint)
                 # A throttled request doesn't invalidate a healthy connection.
                 if self._current is session and (
                     status == 401 or (failure.transient and status != 429)
                 ):
                     self._current = None
+                # HTTP authentication and rate-limit rejections precede acceptance.
+                # Keep the original deadline and allow the ordinary R35 retry.
+                if progress.task_id is None and status in (401, 429):
+                    progress.tool = None
+                if progress.tool is not None and progress.task_id is None:
+                    # The server may have accepted the submission even if its reply was lost.
+                    if failure.fatal or isinstance(exc, TargetError):
+                        raise failure from None
+                    hint = "Cannot confirm MCP task submission. The question was not repeated."
+                    raise TargetError(hint, hint=hint) from None
                 if status == 401 and not renewed:
                     renewed = True
+                    if progress.task_id is not None:
+                        progress.recoveries += 1
                     continue
                 if not failure.transient or retries >= self._retries:
                     raise failure from None
@@ -237,10 +265,16 @@ class McpRemoteTarget:
             finally:
                 session.active -= 1
                 if not session.active and self._current is not session:
-                    await session.close()
-            await asyncio.sleep(
-                delay if delay is not None else min(2**retries + random.random(), 30)
-            )
+                    await session.close(deadline=deadline())
+            delay = delay if delay is not None else min(2**retries + random.random(), 30)
+            if (end := deadline()) is not None:
+                remaining = end - asyncio.get_running_loop().time()
+                if delay >= remaining:
+                    hint = "MCP task timed out. Check capacity and run.timeout_s."
+                    raise TargetError(hint, hint=hint)
+                if progress.task_id is not None:
+                    progress.recoveries += 1
+            await asyncio.sleep(delay)
             retries += 1
 
     async def aclose(self) -> None:

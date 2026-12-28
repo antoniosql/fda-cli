@@ -31,6 +31,8 @@ gate:
   fail_on_critical: true
   max_drop_pp: 3
   max_new_failures: 0
+  # max_p95_latency_s: 30             # optional run limit in seconds
+  # max_latency_regression_pct: 20    # optional p95 increase over a comparable baseline
 
 baseline:
   store: file

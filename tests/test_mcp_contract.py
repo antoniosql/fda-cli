@@ -4,14 +4,18 @@ import asyncio
 import json
 import threading
 import time
+from collections import defaultdict
 from contextlib import aclosing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from itertools import count
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 
 from fda_cli.auth import FABRIC_SCOPE
+from fda_cli.cli import main
 from fda_cli.targets import TargetError, _mcp_session
 from fda_cli.targets.mcp_remote import McpRemoteTarget
 
@@ -35,6 +39,11 @@ def endpoint(monkeypatch):
     state = SimpleNamespace(
         credential=Credential(),
         methods=[],
+        params=defaultdict(list),
+        protocol=None,
+        capabilities={"tools": {}},
+        tool={},
+        task_handler=None,
         calls=[],
         closed=[],
         fail_at="tools/call",
@@ -79,6 +88,7 @@ def endpoint(monkeypatch):
             message = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             method = message["method"]
             state.methods.append(method)
+            state.params[method].append(message.get("params", {}))
             if method.startswith("notifications/"):
                 return self.reply(202)
             if self.headers.get("Authorization") != f"Bearer dummy-{state.credential.issued}":
@@ -93,6 +103,7 @@ def endpoint(monkeypatch):
             if fault == "disconnect":
                 return  # End the TCP connection without sending a status line.
             if fault == "timeout":
+                state.started.set()
                 state.release.wait(5)
                 return
             if fault == "invalid-json":
@@ -101,15 +112,17 @@ def endpoint(monkeypatch):
             if method == "initialize":
                 session = SESSION
                 result = {
-                    "protocolVersion": message["params"]["protocolVersion"],
-                    "capabilities": {"tools": {}},
+                    "protocolVersion": state.protocol or message["params"]["protocolVersion"],
+                    "capabilities": state.capabilities,
                     "serverInfo": {"name": "loopback", "version": "1"},
                 }
             elif method == "tools/list":
                 schema = {"type": "object", "properties": {"prompt": {"type": "string"}}}
-                result = {"tools": [{"name": "ask", "inputSchema": schema}]}
+                result = {"tools": [{"name": "ask", "inputSchema": schema, **state.tool}]}
             elif fault == "malformed":
                 result = {"content": "PRIVATE"}
+            elif state.task_handler is not None:
+                result = state.task_handler(method, message["params"])
             else:
                 question = message["params"]["arguments"]["prompt"]
                 if question == "slow":
@@ -283,3 +296,434 @@ async def test_close_cannot_hang_on_delete(endpoint):
     finally:
         await asyncio.wait_for(target.aclose(), 2.5)
     assert endpoint.closed == [SESSION]
+
+
+@pytest.fixture
+def tasks(endpoint):
+    """A synthetic 2025-11-25 peer retaining accepted tasks across HTTP sessions."""
+    endpoint.capabilities["tasks"] = {"requests": {"tools": {"call": {}}}}
+    endpoint.tool["execution"] = {"taskSupport": "optional"}
+    endpoint.accepted = {}
+    endpoint.statuses = []
+    endpoint.payload = None
+    endpoint.poll_ms = 5
+    ids = count()
+
+    def task(task_id, status):
+        return {
+            "taskId": task_id,
+            "status": status,
+            "statusMessage": "PRIVATE status",
+            "createdAt": "2026-01-01T00:00:00Z",
+            "lastUpdatedAt": "2026-01-01T00:00:01Z",
+            "ttl": None,
+            "pollInterval": endpoint.poll_ms,
+        }
+
+    def handle(method, params):
+        if method == "tools/call":
+            task_id = f"PRIVATE-id-{next(ids)}"
+            endpoint.accepted[task_id] = params["arguments"]["prompt"]
+            return {"task": task(task_id, "working")}
+        task_id = params["taskId"]
+        question = endpoint.accepted[task_id]
+        if method == "tasks/get":
+            if question == "slow":
+                endpoint.started.set()
+                endpoint.release.wait(5)
+            status = endpoint.statuses.pop(0) if endpoint.statuses else "completed"
+            return task(task_id, status)
+        assert method == "tasks/result"
+        result = endpoint.payload or {"content": [{"type": "text", "text": question.upper()}]}
+        return {
+            "_meta": {"io.modelcontextprotocol/related-task": {"taskId": task_id}},
+            **result,
+        }
+
+    endpoint.task_handler = handle
+    return endpoint
+
+
+@pytest.mark.parametrize(
+    ("protocol", "capability", "support", "augmented"),
+    [
+        ("2025-11-25", True, "optional", True),
+        ("2025-11-25", True, "required", True),
+        ("2025-11-25", True, "forbidden", False),
+        ("2025-11-25", True, None, False),
+        ("2025-11-25", False, "optional", False),
+        ("2025-06-18", True, "optional", False),
+    ],
+)
+async def test_task_negotiation(tasks, protocol, capability, support, augmented):
+    # R47 scenario: Negotiated execution
+    tasks.protocol = protocol
+    if not capability:
+        tasks.capabilities["tasks"] = {"list": {}}
+    tasks.tool = {"execution": {"taskSupport": support}} if support else {}
+    # A textual "taskId" is just answer text. Never follow it.
+    tasks.task_handler = None
+    async with aclosing(McpRemoteTarget(tasks.url, tasks.credential)) as target:
+        answer = await target.ask("taskId=123")
+    [handshake] = tasks.params["initialize"]
+    assert handshake["protocolVersion"] == "2025-11-25"
+    assert "tasks" in handshake["capabilities"]
+    [request] = tasks.params["tools/call"]
+    assert request["arguments"] == {"prompt": "taskId=123"}
+    assert ("task" in request) is augmented
+    assert answer.text == "TASKID=123" and answer.task_recoveries is None
+    assert not tasks.params["tasks/get"] and not tasks.params["tasks/result"]
+
+
+async def test_inconsistent_required_task(tasks):
+    # R47 scenario: Negotiated execution
+    tasks.tool["execution"]["taskSupport"] = "required"
+    del tasks.capabilities["tasks"]
+    async with aclosing(McpRemoteTarget(tasks.url, tasks.credential)) as target:
+        with pytest.raises(TargetError):
+            await target.ask("total")
+    assert not tasks.calls
+
+
+async def test_task_poll_and_csv_payload(tasks):
+    # R47 scenario: Polling and final response
+    tasks.statuses = ["working", "completed"]
+    tasks.poll_ms = 60
+    tasks.payload = json.loads(
+        (Path(__file__).parent / "fixtures/fabric_csv.json").read_text("utf8")
+    )
+    async with aclosing(McpRemoteTarget(tasks.url, tasks.credential)) as target:
+        answer = await target.ask("total")
+    assert answer.text == "19" and answer.raw_text == tasks.payload["content"][0]["text"]
+    assert answer.task_recoveries == 0 and answer.latency_s >= 0.1
+    assert "PRIVATE" not in repr(answer)
+    assert tasks.calls == [{"prompt": "total"}]
+    [task_id] = tasks.accepted
+    assert [p["taskId"] for p in tasks.params["tasks/get"]] == [task_id, task_id]
+    assert [p["taskId"] for p in tasks.params["tasks/result"]] == [task_id]
+
+
+@pytest.mark.parametrize("method", ["tasks/get", "tasks/result"])
+@pytest.mark.parametrize("fault", ["disconnect", 401, 429])
+async def test_resume_accepted_task(tasks, method, fault, monkeypatch):
+    # R47 scenario: Recover without resubmission
+    tasks.fail_at = method
+    tasks.faults = [fault]
+    tasks.retry_after = 1
+    if fault == "disconnect":
+        clock = SimpleNamespace(**vars(asyncio))
+        clock.sleep = AsyncMock()
+        monkeypatch.setattr("fda_cli.targets.mcp_remote.asyncio", clock)
+    target = McpRemoteTarget(tasks.url, tasks.credential, retries=0 if fault == 401 else 1)
+    async with aclosing(target):
+        answer = await asyncio.wait_for(target.ask("total"), 6)
+    assert answer.text == "TOTAL" and answer.task_recoveries == 1
+    assert tasks.calls == [{"prompt": "total"}]
+    assert (
+        tasks.credential.issued == tasks.methods.count("initialize") == (1 if fault == 429 else 2)
+    )
+    if fault == 429:
+        assert answer.latency_s >= 0.95
+    [task_id] = tasks.accepted
+    for operation in ("tasks/get", "tasks/result"):
+        expected = 2 if method == operation else 1
+        assert [p["taskId"] for p in tasks.params[operation]] == [task_id] * expected
+
+
+@pytest.mark.parametrize("after", ["tools/call", "tasks/get"])
+async def test_resume_after_credential_expiry(tasks, after, monkeypatch):
+    # R47 scenario: Recover without resubmission
+    def now():
+        expired = after in tasks.methods and tasks.credential.issued == 1
+        return time.time() + (7200 if expired else 0)
+
+    monkeypatch.setattr(_mcp_session, "time", SimpleNamespace(time=now))
+    async with aclosing(McpRemoteTarget(tasks.url, tasks.credential, retries=0)) as target:
+        answer = await target.ask("total")
+    assert answer.text == "TOTAL" and answer.task_recoveries == 1
+    assert tasks.credential.issued == tasks.methods.count("initialize") == 2
+    assert tasks.closed == [SESSION, SESSION]
+    assert tasks.calls == [{"prompt": "total"}]
+    [task_id] = tasks.accepted
+    assert tasks.params["tasks/get"] == tasks.params["tasks/result"] == [{"taskId": task_id}]
+
+
+async def test_authentication_before_submission_is_not_a_task_recovery(tasks):
+    # R47 scenario: Concurrent tasks and accounting
+    tasks.fail_at = "initialize"
+    tasks.faults = [401]
+    async with aclosing(McpRemoteTarget(tasks.url, tasks.credential)) as target:
+        answer = await target.ask("total")
+    assert tasks.credential.issued == 2 and tasks.calls == [{"prompt": "total"}]
+    assert answer.task_recoveries == 0
+
+
+@pytest.mark.parametrize("fault", [401, 429])
+async def test_explicit_rejection_before_task_creation(tasks, fault):
+    # R47 scenario: Recover without resubmission
+    tasks.faults = [fault]
+    async with aclosing(McpRemoteTarget(tasks.url, tasks.credential, retries=1)) as target:
+        answer = await target.ask("total")
+    assert len(tasks.accepted) == 1 and len(tasks.calls) == 2
+    assert answer.task_recoveries == 0 and tasks.credential.issued == 1 + (fault == 401)
+
+
+@pytest.mark.parametrize("method", ["tools/call", "tasks/get", "tasks/result"])
+async def test_foreign_metadata_and_echoed_task_id(tasks, method):
+    # R47 scenario: Terminal and unsafe states
+    normal = tasks.task_handler
+
+    def modified(name, params):
+        result = normal(name, params)
+        if name == method:
+            if name == "tasks/result":
+                result["content"][0]["text"] = f"Task {params['taskId']} finished"
+            else:
+                result["_meta"] = {"io.modelcontextprotocol/related-task": {"taskId": "PRIVATE"}}
+        return result
+
+    tasks.task_handler = modified
+    async with aclosing(McpRemoteTarget(tasks.url, tasks.credential)) as target:
+        with pytest.raises(TargetError) as error:
+            await target.ask("total")
+    assert "PRIVATE" not in str(error.value)
+    assert len(tasks.calls) == 1
+
+
+@pytest.mark.parametrize("fault", ["disconnect", "invalid-json", "malformed"])
+async def test_no_blind_resubmission(tasks, fault):
+    # R47 scenario: Recover without resubmission
+    tasks.faults = [fault]
+    async with aclosing(McpRemoteTarget(tasks.url, tasks.credential, retries=2)) as target:
+        with pytest.raises(TargetError):
+            await asyncio.wait_for(target.ask("total"), 4)
+    assert tasks.calls == [{"prompt": "total"}]
+    assert not tasks.params["tasks/get"] and not tasks.params["tasks/result"]
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        "failed",
+        "cancelled",
+        "input_required",
+        "unknown",
+        "changed-id",
+        "invalid-time",
+        "changed-result",
+        "malformed-metadata",
+        "input-request",
+        "tool-error",
+    ],
+)
+async def test_task_failure_is_bounded_and_private(tasks, failure, caplog, capsys):
+    # R47 scenario: Terminal and unsafe states
+    if failure in ("changed-id", "invalid-time"):
+        normal = tasks.task_handler
+
+        def mismatched(method, params):
+            result = normal(method, params)
+            if method == "tasks/get":
+                key = "taskId" if failure == "changed-id" else "lastUpdatedAt"
+                result[key] = "PRIVATE-foreign"
+            return result
+
+        tasks.task_handler = mismatched
+    elif failure == "changed-result":
+        tasks.payload = {
+            "_meta": {"io.modelcontextprotocol/related-task": {"taskId": "PRIVATE-foreign"}},
+            "content": [{"type": "text", "text": "PRIVATE payload"}],
+        }
+    elif failure == "tool-error":
+        tasks.payload = {"isError": True, "content": [{"type": "text", "text": "PRIVATE error"}]}
+    elif failure == "malformed-metadata":
+        tasks.payload = {"_meta": [], "content": [{"type": "text", "text": "PRIVATE error"}]}
+    elif failure == "input-request":
+        tasks.payload = {
+            "resultType": "input_required",
+            "inputRequests": {},
+            "content": [{"type": "text", "text": "PRIVATE request"}],
+        }
+    else:
+        tasks.statuses = [failure]
+    async with aclosing(McpRemoteTarget(tasks.url, tasks.credential)) as target:
+        with pytest.raises(TargetError) as error:
+            await asyncio.wait_for(target.ask("total"), 4)
+    assert tasks.calls == [{"prompt": "total"}]
+    assert tasks.methods.count("tasks/get") == 1
+    has_result = failure in ("changed-result", "tool-error", "malformed-metadata", "input-request")
+    assert tasks.methods.count("tasks/result") == int(has_result)
+    output = capsys.readouterr()
+    diagnostics = f"{error.value} {error.value.hint} {caplog.text} {output.out} {output.err}"
+    assert "PRIVATE" not in diagnostics and "dummy-" not in diagnostics
+
+
+@pytest.mark.parametrize("fault", [401, 403])
+async def test_task_access_failure_remains_fatal(tasks, fault):
+    # R47 scenario: Terminal and unsafe states
+    tasks.fail_at = "tasks/result"
+    tasks.faults = [fault] * 4
+    async with aclosing(McpRemoteTarget(tasks.url, tasks.credential)) as target:
+        with pytest.raises(TargetError) as error:
+            await target.ask("total")
+    assert error.value.fatal
+    assert tasks.methods.count("tasks/result") == (2 if fault == 401 else 1)
+    assert tasks.calls == [{"prompt": "total"}]
+
+
+async def test_task_unsupported_after_renewal(tasks):
+    # R47 scenario: Terminal and unsafe states
+    normal = tasks.task_handler
+
+    def drop_capability(method, params):
+        result = normal(method, params)
+        if method == "tools/call":
+            tasks.capabilities.pop("tasks", None)
+        return result
+
+    tasks.task_handler = drop_capability
+    tasks.fail_at = "tasks/get"
+    tasks.faults = [401]
+    async with aclosing(McpRemoteTarget(tasks.url, tasks.credential)) as target:
+        with pytest.raises(TargetError):
+            await target.ask("total")
+    assert tasks.methods.count("initialize") == 2
+    assert tasks.calls == [{"prompt": "total"}]
+    assert tasks.methods.count("tasks/get") == 1
+    assert not tasks.params["tasks/result"]
+
+
+@pytest.mark.parametrize(("fault", "requests"), [(404, 1), (429, 2)])
+async def test_task_missing_or_retries_exhausted(tasks, fault, requests):
+    # R47 scenario: Terminal and unsafe states
+    tasks.fail_at = "tasks/get"
+    tasks.faults = [fault] * 3
+    async with aclosing(McpRemoteTarget(tasks.url, tasks.credential, retries=1)) as target:
+        with pytest.raises(TargetError) as error:
+            await target.ask("total")
+    assert not error.value.fatal and "PRIVATE" not in str(error.value)
+    assert tasks.methods.count("tasks/get") == requests
+    assert tasks.calls == [{"prompt": "total"}]
+    assert not tasks.params["tasks/result"]
+
+
+async def test_task_deadline_includes_backoff(tasks):
+    # R47 scenario: Terminal and unsafe states
+    tasks.fail_at = "tasks/get"
+    tasks.faults = [429]
+    tasks.retry_after = 30
+    async with aclosing(McpRemoteTarget(tasks.url, tasks.credential, timeout_s=0.8)) as target:
+        with pytest.raises(TargetError):
+            await asyncio.wait_for(target.ask("total"), 3)
+    assert tasks.calls == [{"prompt": "total"}]
+    assert tasks.methods.count("tasks/get") == 1
+    assert not tasks.params["tasks/result"]
+
+
+async def test_task_deadline_includes_session_cleanup(tasks):
+    # R47 scenario: Terminal and unsafe states
+    tasks.fail_at = "tasks/get"
+    tasks.faults = ["timeout"]
+    tasks.stall_delete = True
+    async with aclosing(McpRemoteTarget(tasks.url, tasks.credential, timeout_s=0.8)) as target:
+        with pytest.raises(TargetError):
+            await asyncio.wait_for(target.ask("total"), 1.4)
+    assert tasks.calls == [{"prompt": "total"}]
+
+
+async def test_cancel_during_task_poll(tasks):
+    # R47 scenario: Terminal and unsafe states
+    tasks.fail_at = "tasks/get"
+    tasks.faults = ["timeout"]
+    async with aclosing(McpRemoteTarget(tasks.url, tasks.credential)) as target:
+        request = asyncio.create_task(target.ask("total"))
+        try:
+            assert await asyncio.to_thread(tasks.started.wait, 3)
+        finally:
+            request.cancel()
+            tasks.release.set()
+            await asyncio.gather(request, return_exceptions=True)
+        assert request.cancelled()
+    assert tasks.calls == [{"prompt": "total"}]
+    assert tasks.methods.count("tasks/get") == 1
+    assert not tasks.params["tasks/result"]
+
+
+async def test_overlapping_tasks(tasks):
+    # R47 scenario: Concurrent tasks and accounting
+    async with aclosing(McpRemoteTarget(tasks.url, tasks.credential)) as target:
+        first = asyncio.create_task(target.ask("slow"))
+        try:
+            assert await asyncio.to_thread(tasks.started.wait, 3)
+            second = await asyncio.wait_for(target.ask("fast"), 3)
+            assert not first.done() and second.text == "FAST"
+        finally:
+            tasks.release.set()
+            answer = await first
+        assert answer.text == "SLOW"
+    assert tasks.calls == [{"prompt": "slow"}, {"prompt": "fast"}]
+    assert [tasks.accepted[p["taskId"]] for p in tasks.params["tasks/result"]] == ["fast", "slow"]
+    assert tasks.methods.count("initialize") == 1 and tasks.closed == [SESSION]
+
+
+def test_recovery_through_cli_and_offline_reports(tasks, write, tmp_path, monkeypatch, capsys):
+    # R47 scenario: Polling and final response
+    # R47 scenario: Concurrent tasks and accounting
+    # R46 scenario: Performance reports and replay
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("fda_cli.auth.make_credential", lambda method: tasks.credential)
+    tasks.payload = json.loads(
+        (Path(__file__).parent / "fixtures/fabric_csv.json").read_text("utf8")
+    )
+    tasks.fail_at = "tasks/get"
+    tasks.faults = [429]
+    write(
+        "fda-cli.yaml",
+        f"""version: 1
+agents:
+  sales:
+    suites: suite.yaml
+    environments:
+      lab: {{workspace_id: workspace, data_agent_id: demo, mcp_url: {tasks.url}}}
+run: {{max_questions: 1, concurrency: 1, timeout_s: 5, retries: 1}}
+gate: {{max_p95_latency_s: 0}}
+""",
+    )
+    write(
+        "suite.yaml",
+        """version: 1
+agent: sales
+cases:
+  - id: orders
+    question: Count orders.
+    expect:
+      - numeric: {value: 19, pick: first}
+      - regex: '^19$'
+""",
+    )
+    out = Path("out")
+    assert main(["run", "--agent", "sales", "--env", "lab", "--out", str(out)]) == 1
+    output = capsys.readouterr()
+    files = {f.name: f.read_text("utf-8") for f in out.iterdir()}
+    data = json.loads(files["results.json"])
+    line = json.loads(files["results.jsonl"])
+    counts = {"completed": 1, "recovered": 1, "recoveries": 1}
+    assert data["usage"]["questions_asked"] == 1 and not data["usage"]["judge_calls"]
+    assert data["metrics"]["tasks"] == line["metrics"]["tasks"] == counts
+    assert line["metrics"]["latency"]["count"] == data["metrics"]["latency"]["count"] == 1
+    [attempt] = line["attempts"]
+    assert attempt["status"] == "pass" and attempt["answer"] == "19"
+    assert attempt["raw_answer"] == tasks.payload["content"][0]["text"]
+    assert attempt["task_recoveries"] == 1
+    assert attempt["latency_s"] == data["metrics"]["latency"]["p95_s"] > 0
+    assert not data["gate"]["passed"] and "p95 latency" in data["gate"]["reasons"][0]
+    summary = "MCP tasks · 1 completed · 1 recovered"
+    assert summary in output.out and summary in files["report.md"]
+    assert 'name="tasks.recovered" value="1"' in files["junit.xml"]
+    for kind, file in [("md", "report.md"), ("junit", "junit.xml")]:
+        assert main(["report", "out/results.json", "--format", kind]) == 0
+        assert capsys.readouterr().out == files[file]
+    assert tasks.calls == [{"prompt": "Count orders."}]
+    assert len(tasks.params["tasks/get"]) == 2 and len(tasks.params["tasks/result"]) == 1
+    evidence = output.out + output.err + "".join(files.values())
+    assert "PRIVATE" not in evidence and "dummy-" not in evidence

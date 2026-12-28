@@ -13,6 +13,7 @@ from typing import Any, Literal
 
 from fda_cli import __version__
 from fda_cli.metrics import case_metrics, run_metrics
+from fda_cli.performance import LatencyComparison, finite_number, latency_stats
 from fda_cli.references import Evidence
 from fda_cli.suite.models import CASE_ID_PATTERN, ConsistencySpec
 
@@ -36,6 +37,7 @@ class Attempt:
     error: str | None = None
     verdicts: list[VerdictRecord] = field(default_factory=list)
     raw_answer: str | None = None  # Original text before target-specific cleanup, when changed.
+    task_recoveries: int | None = None  # None for immediate responses.
 
 
 @dataclass
@@ -60,12 +62,20 @@ class CaseResult:
     diagnostics: list[str] = field(default_factory=list)
     comparison_exclusion: str | None = None
     consistency: dict[str, str] | None = None
+    latency_regression_pct: float | None = None
 
     def __post_init__(self) -> None:
         if self.consistency is not None:
             self.consistency = ConsistencySpec.model_validate(self.consistency).model_dump()
         if not self.metrics:
             self.metrics = case_metrics(self.attempts, self.repeat)
+        else:
+            # Recalculate from the recorded attempts, including pre-R46 results.
+            self.metrics = {**self.metrics, "latency": latency_stats(self.attempts)}
+        if self.latency_regression_pct is not None and not finite_number(
+            self.latency_regression_pct
+        ):
+            raise ValueError("invalid case latency change")
 
 
 @dataclass
@@ -115,6 +125,8 @@ class RunMeta:
     tool_version: str = __version__
     schema_version: int = SCHEMA_VERSION
     access: AccessContext | None = None
+    target_hash: str | None = None
+    concurrency: int | None = None
 
 
 @dataclass
@@ -128,6 +140,24 @@ class GateOutcome:
     baseline_pass_rate: float | None = None
     compared_cases: int | None = None
     regressions: list[str] = field(default_factory=list)
+    latency: LatencyComparison | None = None
+
+    def __post_init__(self) -> None:
+        if self.latency is None:
+            return
+        if (
+            not isinstance(self.latency, dict)
+            or set(self.latency) != LatencyComparison.__required_keys__
+        ):
+            raise ValueError("invalid latency comparison")
+        count = self.latency["compared_cases"]
+        if type(count) is not int or count < 0:
+            raise ValueError("invalid latency comparison count")
+        for key, value in self.latency.items():
+            if value is not None and (
+                not finite_number(value) or (key.endswith("_s") and value < 0)
+            ):
+                raise ValueError("invalid latency comparison value")
 
 
 @dataclass

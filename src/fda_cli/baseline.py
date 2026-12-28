@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import shutil
+from collections.abc import Iterator
 from dataclasses import asdict
 from pathlib import Path
 
 from fda_cli.config import GateConfig
 from fda_cli.consistency import conflicts
 from fda_cli.metrics import changes, fingerprint
+from fda_cli.performance import evaluate_latency
 from fda_cli.results import CaseResult, GateOutcome, RunMeta, RunResult
 
 FAILING = ("fail", "error")
@@ -108,6 +110,7 @@ def classify(current: RunResult, baseline: RunResult | None) -> None:
     paired = baseline is not None and _paired(current, baseline)
     for case in current.cases:
         before = previous.get(case.id)
+        case.latency_regression_pct = None
         case.diagnostics = [
             d for d in case.diagnostics if d not in ("data_change", "agent_regression")
         ]
@@ -155,14 +158,60 @@ def classify(current: RunResult, baseline: RunResult | None) -> None:
             case.baseline_status = "still_passing"
 
 
+def _same_judge(now: RunMeta, old: RunMeta) -> bool:
+    return now.judge_hash == old.judge_hash and not any(
+        m.judge_model and not m.judge_hash for m in (now, old)
+    )
+
+
+def _latency_pairs(
+    current: RunResult, baseline: RunResult
+) -> Iterator[tuple[CaseResult, CaseResult]]:
+    """Pool timings only for questions with comparable work and transport conditions."""
+    now, old = current.meta, baseline.meta
+    if (
+        not same_access(now, old)
+        or not _same_judge(now, old)
+        or now.judge_model != old.judge_model
+        or now.agent != old.agent
+        or now.environment != old.environment
+        or now.mode != old.mode
+        or not isinstance(now.target_hash, str)
+        or not now.target_hash
+        or now.target_hash != old.target_hash
+        or type(now.concurrency) is not int
+        or type(old.concurrency) is not int
+        or now.concurrency < 1
+        or now.concurrency != old.concurrency
+    ):
+        return
+    previous = {c.id: c for c in baseline.cases}
+    for case in current.cases:
+        before = previous.get(case.id)
+        if (
+            before is None
+            or case.agent != now.agent
+            or before.agent != old.agent
+            or case.question != before.question
+            or not isinstance(case.evaluation_hash, str)
+            or not case.evaluation_hash
+            or case.evaluation_hash != before.evaluation_hash
+            or case.repeat != before.repeat
+            or any(c.status in ("incomplete", "not_run") for c in (case, before))
+            or any(type(c.repeat) is not int or len(c.attempts) != c.repeat for c in (case, before))
+        ):
+            continue
+        if (case.references or before.references) and _exclusion(case, before):
+            continue
+        yield case, before
+
+
 def comparable(current: RunResult, baseline: RunResult | None) -> tuple[bool, str | None]:
     if baseline is None:
         return False, "no baseline found: only absolute rules apply"
     if not same_access(current.meta, baseline.meta):
         return False, "identity context changed or missing: only absolute rules apply"
-    if baseline.meta.judge_hash != current.meta.judge_hash or any(
-        run.meta.judge_model and not run.meta.judge_hash for run in (current, baseline)
-    ):
+    if not _same_judge(current.meta, baseline.meta):
         return False, "judge settings changed: baseline comparison skipped"
     previous = {c.id: c for c in baseline.cases}
     for case in current.cases:
@@ -260,6 +309,7 @@ def evaluate_gate(current: RunResult, baseline: RunResult | None, cfg: GateConfi
                     f"({out.baseline_pass_rate:.0%} -> {out.pass_rate:.0%}, max {cfg.max_drop_pp})"
                 )
 
+    evaluate_latency(current, _latency_pairs(current, baseline) if baseline else None, cfg, out)
     out.passed = not out.reasons
     return out
 

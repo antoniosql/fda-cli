@@ -95,6 +95,7 @@ def _prepare(
         git_sha=sha,
         git_ref=ref,
         access=context,
+        target_hash=context.target_hash,
     )
     try:
         baseline = load_baseline(access_baseline_file(baseline_dir, meta))
@@ -139,6 +140,7 @@ def _evaluate(
             on_case_done=record,
         )
         meta.started_at = now_iso()
+        meta.concurrency = cfg.run.concurrency
         try:
             result = RunResult(meta, asyncio.run(runner.run(cases)))
         except FatalTargetError:

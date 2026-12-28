@@ -26,6 +26,10 @@ Implemented capabilities with archived changes.
   covers grouped questions, verdict and value comparisons and the optional failure rule.
 - [Identity and RLS comparisons (R45)](identity-comparison/spec.md) covers
   independent credentials, source controls, profile comparisons and separate baselines.
+- [Response time distributions (R46)](response-performance/spec.md) defines
+  timing coverage, slow cases, comparable p95 changes and optional limits.
+- [Recover accepted MCP tasks (R47)](task-recovery/spec.md) covers negotiation,
+  polling and recovery without resubmitting accepted work.
 
 The [core evaluation](../changes/add-core-evaluation/proposal.md),
 [metrics](../changes/add-evaluation-metrics/proposal.md) and

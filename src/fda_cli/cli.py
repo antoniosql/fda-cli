@@ -200,7 +200,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     from fda_cli.baseline import baseline_file, evaluate_gate, load_baseline
     from fda_cli.fabric.reference_base import ReferenceFailure
     from fda_cli.judge_usage import JudgeFailure
-    from fda_cli.metrics import judge_hash
+    from fda_cli.metrics import fingerprint, judge_hash
     from fda_cli.query_catalog import bind_catalog, read_queries
     from fda_cli.references import load_history
     from fda_cli.reporters import junit, markdown
@@ -303,6 +303,15 @@ def cmd_run(args: argparse.Namespace) -> int:
             git_ref=ref,
             judge_model=judge.model if judge else None,
             judge_hash=judge_hash(ctx, cfg.judge, loaded.cases),
+            target_hash=fingerprint(
+                [
+                    environment.workspace_id,
+                    environment.data_agent_id,
+                    environment.endpoint,
+                    cfg.auth.method,
+                ]
+            ),
+            concurrency=cfg.run.concurrency,
         )
     )
     observations = None

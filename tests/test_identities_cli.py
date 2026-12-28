@@ -198,6 +198,7 @@ def test_private_replay_and_strict_decision(setup, answer, code, outcome, capsys
 
 def test_automatic_baseline_selection(setup):
     # R45 scenario: Isolated identity baselines
+    # R46 scenario: Comparable performance
     assert main(RUN) == 0
     results = Path("run/profile-1/results.json")
     assert main(["baseline", "update", "--from", str(results)]) == 0
@@ -208,6 +209,9 @@ def test_automatic_baseline_selection(setup):
     assert main([*RUN[:-1], "again"]) == 1
     first, second = [RunResult.read(Path(f"again/profile-{i}/results.json")) for i in (1, 2)]
     assert first.gate.regressions == ["visible"]
+    assert first.meta.target_hash == first.meta.access.target_hash
+    assert first.gate.latency["compared_cases"] == 1
+    assert second.gate.latency is None
     assert second.cases[0].baseline_status == "new"
     assert (
         main(["run", "--agent", "private-agent", "--env", "lab", "--baseline", str(selected)]) == 2

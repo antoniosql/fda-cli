@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from fda_cli.consistency import KINDS
-from fda_cli.results import CaseResult, RunResult
+from fda_cli.results import CaseResult, GateOutcome, RunResult
 
 _DIAGNOSTICS = (
     "data_change",
@@ -56,6 +56,10 @@ def rate(value: float | None) -> str:
 
 def metrics_summary(result: RunResult, *, metrics: dict[str, Any] | None = None) -> list[str]:
     m = result.metrics if metrics is None else metrics
+    return attempt_summary(result, m, result.gate) + latency_summary(m["latency"], result.gate)
+
+
+def attempt_summary(result: RunResult, m: dict[str, Any], gate: GateOutcome | None) -> list[str]:
     counts = m["counts"]
     planned = m["planned"] if m["planned"] is not None else "?"
     rows = [
@@ -70,7 +74,6 @@ def metrics_summary(result: RunResult, *, metrics: dict[str, Any] | None = None)
     ]
     if any(ref.frozen_at for c in result.cases for ref in c.references.values()):
         rows.append("Frozen data snapshot and reference history")
-    gate = result.gate
     if gate and gate.compared_cases is not None:
         rows.append(
             f"Comparable cases {gate.compared_cases}/{len(result.cases)} · "
@@ -84,7 +87,57 @@ def metrics_summary(result: RunResult, *, metrics: dict[str, Any] | None = None)
     usage = result.usage
     tokens = usage.judge_tokens if usage.judge_tokens is not None else "n/a"
     rows.append(f"{usage.judge_calls} judge calls · {tokens} tokens")
+    if tasks := m.get("tasks"):
+        rows.append(
+            f"MCP tasks · {tasks['completed']} completed · {tasks['recovered']} recovered · "
+            f"{tasks['recoveries']} recovery attempts"
+        )
     return rows
+
+
+def _seconds(value: float | None) -> str:
+    return "n/a" if value is None else f"{value:.3f} s"
+
+
+def latency_summary(
+    stats: dict[str, Any], gate: GateOutcome | None, *, markdown: bool = False
+) -> list[str]:
+    """Keep the current distribution distinct from the comparable baseline subset."""
+    lines = [
+        f"Target latency · {stats['count']} measured · {stats['missing']} missing",
+        f"Mean {_seconds(stats['mean_s'])} · median {_seconds(stats['median_s'])} · "
+        f"std dev {_seconds(stats['stddev_s'])} · CV {rate(stats['cv'])}",
+        " · ".join(f"{p} {_seconds(stats[p + '_s'])}" for p in ("p90", "p95", "p99")),
+    ]
+    if gate and gate.latency:
+        comparison = gate.latency
+        n = comparison["compared_cases"]
+        delta = comparison["regression_pct"]
+        change = "n/a" if delta is None else f"{delta:+.1f}%"
+        lines.append(
+            f"Comparable p95 {_seconds(comparison['p95_s'])} · "
+            f"baseline {_seconds(comparison['baseline_p95_s'])} · "
+            f"change {change} ({n} {'case' if n == 1 else 'cases'})"
+        )
+    if markdown:
+        lines = ["- " + line for line in lines]
+    if not stats["slowest"]:
+        return lines
+    if markdown:
+        lines += [
+            "",
+            "| Slowest cases by mean | Measured | Mean | p95 |",
+            "| --- | ---: | ---: | ---: |",
+        ]
+    else:
+        lines.append("Slowest cases by mean latency")
+    for row in stats["slowest"]:
+        mean, p95 = _seconds(row["mean_s"]), _seconds(row["p95_s"])
+        if markdown:
+            lines.append(f"| `{row['id']}` | {row['count']} | {mean} | {p95} |")
+        else:
+            lines.append(f"  {row['id']} · {row['count']} measured · mean {mean} · p95 {p95}")
+    return lines
 
 
 def _agreement(counts: dict[str, Any]) -> str:
@@ -157,4 +210,9 @@ def case_rates(case: CaseResult) -> str:
             f"({group['matching']}/{group['pairs']} pairs)"
         )
     rows.extend(f"{label} {change:+.1f} pp" for label, change in case.deltas_pp.items())
+    if m["latency"]["count"]:
+        p95 = "p95 " + _seconds(m["latency"]["p95_s"])
+        if case.latency_regression_pct is not None:
+            p95 += f" ({case.latency_regression_pct:+.1f}%)"
+        rows.append(p95)
     return "<br>".join(rows)

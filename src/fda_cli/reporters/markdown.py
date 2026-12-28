@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from fda_cli.reporters.summary import (
+    attempt_summary,
     case_counts,
     case_rates,
     check_summary,
     consistency_summary,
-    metrics_summary,
+    latency_summary,
     percentage,
 )
 from fda_cli.results import CaseResult, GateOutcome, RunResult
@@ -15,7 +16,7 @@ from fda_cli.results import CaseResult, GateOutcome, RunResult
 
 def _table(cases: list[CaseResult], details: bool) -> list[str]:
     rows = [
-        "| Case | Severity | Status | Attempts | Rates | Detail |",
+        "| Case | Severity | Status | Attempts | Metrics | Detail |",
         "| --- | --- | --- | --- | --- | --- |",
     ]
     for c in cases:
@@ -61,7 +62,11 @@ def render(result: RunResult, gate: GateOutcome | None, *, details: bool = False
     lines += [
         "## Attempt and judge metrics",
         "",
-        *["- " + row for row in metrics_summary(result, metrics=metrics)],
+        *["- " + row for row in attempt_summary(result, metrics, gate)],
+        "",
+        "## Response times",
+        "",
+        *latency_summary(metrics["latency"], gate, markdown=True),
         "",
     ]
     if stats := metrics.get("consistency"):

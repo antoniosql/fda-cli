@@ -92,6 +92,7 @@ class Runner:
             latency_s=round(resp.latency_s, 3),
             answer=resp.text,
             raw_answer=resp.raw_text,
+            task_recoveries=resp.task_recoveries,
             verdicts=[VerdictRecord(**asdict(v)) for v in verdicts],
         )
 

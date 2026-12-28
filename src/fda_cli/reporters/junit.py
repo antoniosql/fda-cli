@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import math
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from fda_cli.consistency import conflicts
+from fda_cli.performance import latencies
 from fda_cli.reporters.summary import check_summary, diagnostics
 from fda_cli.results import RunResult
 
@@ -21,20 +23,51 @@ def render(result: RunResult) -> str:
         errors=str(result.count("error")),
         skipped=str(sum(result.count(status) for status in SKIPPED)),
     )
+    metrics = result.metrics
+    latency = metrics["latency"]
+    stats = {
+        k: latency[k]
+        for k in (
+            "count",
+            "missing",
+            "mean_s",
+            "median_s",
+            "p90_s",
+            "p95_s",
+            "p99_s",
+            "stddev_s",
+            "cv",
+        )
+    }
+    if result.gate and result.gate.latency:
+        comparison = result.gate.latency
+        stats.update(
+            compared_cases=comparison["compared_cases"],
+            comparable_p95_s=comparison["p95_s"],
+            baseline_p95_s=comparison["baseline_p95_s"],
+            regression_pct=comparison["regression_pct"],
+        )
+    properties = ET.SubElement(suite, "properties")
+    for key, value in stats.items():
+        if value is not None:
+            ET.SubElement(properties, "property", name=f"latency.{key}", value=str(value))
+    for key, value in metrics.get("tasks", {}).items():
+        ET.SubElement(properties, "property", name=f"tasks.{key}", value=str(value))
     peers: dict[tuple[str, str], list[str]] = {}
-    if any(c.consistency for c in result.cases):
-        for group in result.metrics["consistency"]["groups"]:
+    if "consistency" in metrics:
+        for group in metrics["consistency"]["groups"]:
             for name, ids in conflicts(group).items():
                 peers[group["agent"], name] = ids
     for c in result.cases:
-        latencies = [a.latency_s for a in c.attempts if a.latency_s is not None]
         tc = ET.SubElement(
             suite,
             "testcase",
             classname="profile" if result.meta.access else Path(c.suite_file).stem,
             name=c.id,
-            time=f"{sum(latencies):.3f}",
         )
+        elapsed = sum(latencies(c.attempts))
+        if math.isfinite(elapsed):
+            tc.set("time", f"{elapsed:.3f}")
         labels = diagnostics(c)
         if any(ref.frozen_at for ref in c.references.values()):
             labels.append("frozen")

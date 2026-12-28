@@ -239,10 +239,16 @@ requests and repetitions, discovers the tool once per session and sends only the
 current question. It closes the session when the run ends.
 
 When Fabric returns 401, the CLI requests a token again, opens a new session and
-retries the question once, even with `run.retries: 0`. Temporary failures such as
+retries the operation once, even with `run.retries: 0`. Temporary failures such as
 throttling, timeouts and dropped connections use `run.retries` with backoff and
 honour `Retry-After`. On 429 the CLI keeps a healthy session while it waits.
-A retry can execute the question again.
+A retry of an ordinary tool call can execute the question again. For a negotiated
+[MCP task](performance-and-recovery.md#recover-an-interrupted-task) the CLI uses
+the accepted task ID to resume retrieval within the same invocation.
+
+The response time summary shows how many attempts have measurements, the slowest
+case IDs and the p95 change against compatible baseline cases. Both
+[latency limits](performance-and-recovery.md) are disabled by default.
 
 ### Diagnose a run
 

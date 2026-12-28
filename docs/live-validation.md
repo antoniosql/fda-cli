@@ -188,8 +188,11 @@ the run and discovers the tool once per session. Check the counts of `initialize
 `tools/list` and `tools/call` separately. Each tool call should contain only the
 current question. This verifies the client's request shape. Server-side context
 isolation remains unverified. A skipped `query_*` check supplies no evidence about
-the generated query. Conversation threads and resuming tasks by ID are
-[v0.2 work](roadmap.md#v02--advanced-evaluation).
+the generated query. Conversation threads remain [planned](roadmap.md#v02--advanced-evaluation).
+For [task recovery](performance-and-recovery.md#recover-an-interrupted-task),
+record the negotiated version, the server and tool capabilities and the counts
+of `tasks/get` and `tasks/result`. Keep IDs private. The offline contract tests
+establish client behaviour. Fabric task availability remains unverified.
 
 Exercise failure paths with the [local HTTP MCP server](../tests/test_mcp_contract.py)
 in a development environment. The tests simulate overlapping requests, initial
@@ -263,8 +266,10 @@ if ($times.Count -gt 0) {
 
 Record elapsed time separately from successful MCP latency. This nearest-rank p95
 excludes attempts without latency. Record their count too. MCP latency includes
-waiting for session readiness and the successful tool call. Wall time also includes
-earlier failed requests, backoff and CLI work. Compare the project target of 50 attempts in under
+waiting for session readiness and the successful tool call. For accepted tasks,
+the same timing includes polling, recovery and backoff. Check `metrics.latency`
+in current results. Wall time also includes earlier ordinary retries and CLI
+work. Compare the project target of 50 attempts in under
 15 minutes at concurrency four. Record throttling, capacity utilisation and other
 workloads during the interval. Do not report a speedup from four-way concurrency
 without a separate serial run on the same cases.

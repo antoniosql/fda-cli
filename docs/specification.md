@@ -124,11 +124,11 @@ secret or certificate. Missing credentials stop the run with exit 3 before MCP.
 once per healthy session. Concurrent calls and repetitions share that session, each
 sending only its own question. Correlate each reply with its request. Replace the
 session after token expiry. After HTTP 401, reacquire credentials, open a fresh
-session and retry the affected question once, independently of `run.retries`.
-A second 401, a 403 or a 404 stops the run with exit 3. Bound retries on throttling,
+session and retry the affected operation once, independently of `run.retries`.
+A second 401, a 403 or an agent 404 stops the run with exit 3. Bound retries on throttling,
 timeouts and connection failures. Keep a healthy session on 429 and replace a
-broken connection. Retrying a question may cause another execution. Resuming
-a server task by ID is planned for [v0.2](roadmap.md#v02--advanced-evaluation).
+broken connection. Retrying an ordinary question may cause another execution.
+For accepted server tasks apply R47.
 
 **R33 · Fabric CSV export notices.** When a separate final notice follows a nonempty
 answer and each filename matches an embedded CSV, the MCP adapter SHALL separate the
@@ -298,6 +298,19 @@ the source under each identity before asking the agent. Require every attempt
 to satisfy its profile's expectations. Compare numeric outcomes across profiles,
 isolate baselines and keep credentials and observations out of shared summaries.
 
+**[R46 · Response time distributions and regressions](../openspec/specs/response-performance/spec.md).**
+Measure valid target response times across attempts and report coverage, mean,
+median, nearest-rank p90, p95 and p99, population standard deviation, coefficient
+of variation and the five slowest cases. Apply optional [p95 limits](performance-and-recovery.md)
+to the whole run and to the relative change over compatible cases separately.
+Retain the original decision for offline reports.
+
+**[R47 · Recover accepted MCP tasks](../openspec/specs/task-recovery/spec.md).**
+Negotiate task execution only on compatible tools. Within one attempt use the
+accepted ID to poll and retrieve the final answer across temporary failures.
+Preserve the deadline, credential and question budget. Never resubmit accepted
+work or an ambiguous submission. Keep IDs in memory and report aggregate counts.
+
 ## Suite and configuration contracts
 
 A suite declares `version: 1`, the logical `agent` key and a nonempty `cases` list.
@@ -368,6 +381,7 @@ shows optional judge settings, run limits, thresholds, baseline and report optio
 | `gate.fail_on_critical`, `gate.fail_on_unstable_critical` | `true`, `false` |
 | `gate.fail_on_inconsistent` | `false`. Enable to fail on a verdict or value disagreement within a group |
 | `gate.max_drop_pp`, `gate.max_new_failures` | 3, 0. Use `null` to disable a relative rule |
+| `gate.max_p95_latency_s`, `gate.max_latency_regression_pct` | Both `null`. Optional limits in seconds and percent respectively |
 | `baseline.store`, `baseline.path` | `file`, `.fda-cli/baselines`. Legacy `artifact` and `git` values are accepted. External storage is managed by the caller |
 | `report.comment_details` | `false`. This existing key controls Markdown answer excerpts during a run |
 
