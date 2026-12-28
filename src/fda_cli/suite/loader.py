@@ -55,7 +55,9 @@ def _line_of(node: Any, loc: Sequence[int | str]) -> int | None:
     cur = node
     for part in loc:
         if isinstance(cur, CommentedMap) and part in cur:
-            line = cur.lc.key(part)[0] + 1
+            # A YAML merge may inherit a value without a key at this location.
+            if cur.lc.data and part in cur.lc.data:
+                line = cur.lc.key(part)[0] + 1
             cur = cur[part]
         elif isinstance(cur, CommentedSeq) and isinstance(part, int) and part < len(cur):
             line = cur.lc.item(part)[0] + 1

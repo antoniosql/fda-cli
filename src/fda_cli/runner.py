@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import asdict, replace
 from datetime import UTC, datetime
 
 from fda_cli.assertions import EvalContext, combine, evaluate
 from fda_cli.assertions.numeric import within
 from fda_cli.metrics import case_hash
-from fda_cli.references import History, freeze_references, scope_key
+from fda_cli.references import History, Selections, freeze_references, scope_key
 from fda_cli.results import Attempt, CaseResult, CaseStatus, VerdictRecord
 from fda_cli.suite.models import AnalyticalSpec, Policy, ResolvedCase, ScoreSpec
 from fda_cli.targets.base import Target, TargetError
@@ -18,6 +18,14 @@ from fda_cli.targets.base import Target, TargetError
 
 class FatalTargetError(Exception):
     """Stops the run: authentication failure, agent not published, ... (exit code 3)."""
+
+
+def question_plan(cases: Sequence[ResolvedCase], budget: int) -> Iterator[tuple[ResolvedCase, int]]:
+    """Reserve repetitions in order, independently of response timing."""
+    for case in cases:
+        allocated = min(case.repeat, budget)
+        budget -= allocated
+        yield case, allocated
 
 
 def aggregate(statuses: Sequence[str], policy: Policy) -> CaseStatus:
@@ -131,7 +139,7 @@ class Runner:
         )
         for index, check in enumerate(case.expect):
             spec = check.numeric
-            if not spec or not spec.reference or not spec.scope:
+            if not attempts or not spec or not spec.reference or not spec.scope:
                 continue
             evidence = self._ctx.references[spec.reference, scope_key(spec.scope)]
             result.references[str(index)] = evidence
@@ -140,7 +148,7 @@ class Runner:
             elif (
                 evidence.amount is not None
                 and spec.value is not None
-                and not within(spec.value, float(evidence.amount), spec.abs_tol, spec.rel_tol)
+                and not within(spec.value, evidence.number, spec.abs_tol, spec.rel_tol)
             ):
                 result.diagnostics.append("outdated_expectation")
         result.diagnostics = list(dict.fromkeys(result.diagnostics))
@@ -154,16 +162,19 @@ class Runner:
         *,
         history: History | None = None,
         started_at: datetime | None = None,
+        observations: Selections | None = None,
     ) -> list[CaseResult]:
-        # Reserve each case's repetitions in order, independently of response timing.
-        remaining = self._budget
         tasks: list[asyncio.Task[CaseResult]] = []
         try:
-            references = freeze_references(cases, history, started_at or datetime.now(UTC))
+            plan = list(question_plan(cases, self._budget))
+            references = freeze_references(
+                [case for case, allocated in plan if allocated],
+                history,
+                started_at or datetime.now(UTC),
+                observations=observations,
+            )
             self._ctx = replace(self._ctx, references=references)
-            for case in cases:
-                allocated = min(case.repeat, remaining)
-                remaining -= allocated
+            for case, allocated in plan:
                 tasks.append(asyncio.create_task(self._run_case(case, allocated)))
             return list(await asyncio.gather(*tasks))
         except BaseException:

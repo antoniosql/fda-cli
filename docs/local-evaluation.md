@@ -181,8 +181,9 @@ or a decrease in sales is an ordinary result. Only `refusal: true` with no match
 pattern can invoke a configured judge. Check the verdict's `details.by` field in
 private JSON to distinguish `pattern` from `judge`.
 
-The example's `reference_query` records how the expected value was obtained. **The CLI
-does not execute that SQL.** Offline `validate` identifies the suite file and case ID
+The example's `reference_query` records how the expected value was obtained. The CLI
+never executes that field. [Dynamic references](dynamic-references.md) require a
+separate reviewed catalog. Offline `validate` identifies the suite file and case ID
 for two compatibility warnings. A valid suite still exits 0.
 
 - The v0.1 MCP adapter skips `query_contains` and `query_not_contains` because

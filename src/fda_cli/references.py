@@ -1,9 +1,9 @@
-"""Local, independently approved history for scoped numeric checks (R40)."""
+"""Frozen evidence from approved history (R40) and independent reads (R43)."""
 
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
@@ -49,6 +49,13 @@ ScopeKey = tuple[str | None, str | None, str | None, frozenset[str]]
 def scope_key(scope: NumericScope) -> ScopeKey:
     # Locale controls answer parsing. It does not identify a different business figure.
     return scope.metric, scope.period, scope.unit, frozenset(scope.filters or ())
+
+
+def scope_labels(scope: NumericScope) -> dict[str, Any]:
+    labels = scope.model_dump(exclude={"locale"}, exclude_none=True)
+    if scope.filters:
+        labels["filters"] = sorted(scope.filters)
+    return labels
 
 
 class History(StrictModel):
@@ -109,7 +116,7 @@ def load_history(path: Path) -> History:
 
 @dataclass(frozen=True)
 class Evidence:
-    """Private results record. A missing approval never inherits the author's value."""
+    """Private results record. Observations and approvals have distinct provenance."""
 
     source: str
     selection: str
@@ -123,6 +130,9 @@ class Evidence:
     approved_at: str | None = None
     amount: str | None = None
     reason: str | None = None
+    language: str | None = None
+    query_hash: str | None = None
+    observed_at: str | None = None
 
     def __post_init__(self) -> None:
         # A saved baseline can also come from outside this process.
@@ -134,8 +144,17 @@ class Evidence:
                 raise ValueError("invalid reference amount") from None
 
     @property
-    def approved(self) -> bool:
-        return bool(self.revision and self.approved_at and self.amount and not self.reason)
+    def number(self) -> Decimal | float:
+        assert self.amount is not None
+        return Decimal(self.amount) if self.selection == "query" else float(self.amount)
+
+    @property
+    def available(self) -> bool:
+        if self.reason or self.amount is None:
+            return False
+        if self.selection == "query":
+            return bool(self.language and self.query_hash and self.observed_at and self.identity)
+        return bool(self.revision and self.approved_at)
 
     def same_figure(self, other: Evidence) -> bool:
         return (
@@ -145,6 +164,8 @@ class Evidence:
             and self.source == other.source
             and self.selection == other.selection
             and self.as_of == other.as_of
+            and self.language == other.language
+            and self.query_hash == other.query_hash
         )
 
     def same_amount(self, other: Evidence) -> bool:
@@ -158,8 +179,19 @@ class Evidence:
 Selections = dict[tuple[NumericReference, ScopeKey], Evidence]
 
 
+def query_checks(case: ResolvedCase) -> Iterator[tuple[NumericReference, NumericScope]]:
+    for check in case.expect:
+        spec = check.numeric
+        if spec and spec.scope and spec.reference and spec.reference.selection == "query":
+            yield spec.reference, spec.scope
+
+
 def freeze_references(
-    cases: Sequence[ResolvedCase], history: History | None, started_at: datetime
+    cases: Sequence[ResolvedCase],
+    history: History | None,
+    started_at: datetime,
+    *,
+    observations: Selections | None = None,
 ) -> Selections:
     selected: Selections = {}
     for case in cases:
@@ -171,17 +203,20 @@ def freeze_references(
             key = ref, scope_key(scope)
             if key in selected:
                 continue
+            if ref.selection == "query":
+                observation = observations.get(key) if observations else None
+                if not observation or not observation.available:
+                    raise ConfigError("missing dynamic reference. Supply --reference-queries.")
+                selected[key] = observation
+                continue
             row, reason = (
                 history.select(ref, scope, started_at) if history else (None, "missing_approval")
             )
-            labels = scope.model_dump(exclude={"locale"}, exclude_none=True)
-            if scope.filters:
-                labels["filters"] = sorted(scope.filters)
             selected[key] = Evidence(
                 source=ref.source,
                 selection=ref.selection,
                 as_of=ref.as_of.isoformat() if ref.as_of else None,
-                scope=labels,
+                scope=scope_labels(scope),
                 identity=history.identity if history else None,
                 visibility=history.visibility if history else None,
                 snapshot=history.snapshot if history else None,

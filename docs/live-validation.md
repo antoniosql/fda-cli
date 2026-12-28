@@ -79,7 +79,8 @@ ISO dates. Each row represents one complete order.
 
 Use the same data in every phase. Disable refresh for this isolated snapshot. Have
 the data owner run the following read-only controls independently under each reader.
-The suite's `reference_query` is metadata. The CLI never runs SQL against the source.
+The suite's `reference_query` is metadata. This exercise uses no
+[dynamic reference catalog](dynamic-references.md), so the CLI sends no SQL.
 
 ```sql
 SELECT COUNT(*) AS orders, COUNT(DISTINCT order_id) AS unique_orders,

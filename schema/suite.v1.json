@@ -601,7 +601,8 @@
           "enum": [
             "original",
             "latest",
-            "as_of"
+            "as_of",
+            "query"
           ],
           "title": "Selection",
           "type": "string"

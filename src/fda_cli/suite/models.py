@@ -71,7 +71,7 @@ class NumericReference(StrictModel):
         }
     )
     source: Label
-    selection: Literal["original", "latest", "as_of"]
+    selection: Literal["original", "latest", "as_of", "query"]
     as_of: Timestamp | None = None
 
     @model_validator(mode="after")
@@ -140,6 +140,15 @@ class NumericSpec(StrictModel):
             raise ValueError("numeric.reference requires source and selection")
         if self.reference and not self.scope:
             raise ValueError("numeric.reference requires numeric.scope")
+        if (
+            self.reference
+            and self.reference.selection == "query"
+            and any(
+                v is not None and not math.isfinite(v)
+                for v in (self.value, self.abs_tol, self.rel_tol)
+            )
+        ):
+            raise ValueError("dynamic reference values and tolerances must be finite")
         if self.value is None and (not self.reference or "value" in self.model_fields_set):
             raise ValueError("numeric requires a value unless a reference supplies it")
         return self

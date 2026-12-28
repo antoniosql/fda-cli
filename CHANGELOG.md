@@ -2,7 +2,17 @@
 
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and semantic versioning.
 
-## [0.2.0.dev1] - Unreleased
+## [0.2.0.dev2] - Unreleased
+
+### Added
+
+- [Dynamic numeric references](docs/dynamic-references.md) for Fabric SQL, Power BI
+  DAX and Eventhouse KQL. Authorize a separate reviewed catalog with
+  `--reference-queries`. Each selected source supplies one value per run.
+  Relative comparisons require matching evidence and an explicit snapshot.
+  SQL reads use the optional `sql` extra and Microsoft ODBC Driver 18.
+
+## [0.2.0.dev1] - Local development build
 
 ### Added
 

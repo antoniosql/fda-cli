@@ -75,6 +75,7 @@ def cmd_init(args: argparse.Namespace) -> int:
 
 
 def cmd_validate(args: argparse.Namespace) -> int:
+    from fda_cli.query_catalog import bind_catalog
     from fda_cli.references import load_history
     from fda_cli.suite.loader import load_suites
 
@@ -108,6 +109,7 @@ def cmd_validate(args: argparse.Namespace) -> int:
             return exit_codes.CONFIG_ERROR
     if not result.ok:
         return exit_codes.CONFIG_ERROR
+    bind_catalog(args.reference_queries, result.cases, cfg)
     for case in result.cases:
         location = f"{case.suite_file} [{case.id}]"
         queries = sorted({a.kind for a in case.expect if a.kind.startswith("query_")})
@@ -196,13 +198,15 @@ def cmd_calibrate(args: argparse.Namespace) -> int:
 def cmd_run(args: argparse.Namespace) -> int:
     from fda_cli.auth import make_credential
     from fda_cli.baseline import baseline_file, evaluate_gate, load_baseline
+    from fda_cli.fabric.reference_base import ReferenceFailure
     from fda_cli.judge_usage import JudgeFailure
     from fda_cli.metrics import judge_hash
+    from fda_cli.query_catalog import bind_catalog, read_queries
     from fda_cli.references import load_history
     from fda_cli.reporters import junit, markdown
     from fda_cli.reporters.summary import case_counts, diagnostics, metrics_summary, percentage
     from fda_cli.results import JsonlWriter, RunMeta, RunResult, git_context, now_iso
-    from fda_cli.runner import FatalTargetError, Runner
+    from fda_cli.runner import FatalTargetError, Runner, question_plan
     from fda_cli.suite.loader import load_suites
     from fda_cli.targets.mcp_remote import McpRemoteTarget
 
@@ -236,12 +240,16 @@ def cmd_run(args: argparse.Namespace) -> int:
         else baseline_file(config_path.parent / cfg.baseline.path, args.agent)
     )
     out_dir = Path(args.out)
-    if args.references or any(
-        a.numeric and a.numeric.reference for c in loaded.cases for a in c.expect
+    if (
+        args.references
+        or args.reference_queries
+        or any(a.numeric and a.numeric.reference for c in loaded.cases for a in c.expect)
     ):
         inputs = {base_path, config_path, *(Path(c.suite_file) for c in loaded.cases)}
         if args.references:
             inputs.add(args.references)
+        if args.reference_queries:
+            inputs.add(args.reference_queries)
         for name in ("results.json", "results.jsonl", "report.md", "junit.xml"):
             output = out_dir / name
             if output.exists() and any(p.exists() and output.samefile(p) for p in inputs):
@@ -256,6 +264,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         return exit_codes.CONFIG_ERROR
 
     try:
+        catalog = bind_catalog(args.reference_queries, loaded.cases, cfg, args.env)
         history = load_history(args.references) if args.references else None
         ctx = _evaluation_context(cfg, loaded.cases)
         judge = ctx.judge
@@ -287,6 +296,14 @@ def cmd_run(args: argparse.Namespace) -> int:
             judge_hash=judge_hash(ctx, cfg.judge, loaded.cases),
         )
     )
+    observations = None
+    if catalog:
+        plan = question_plan(loaded.cases, cfg.run.max_questions)
+        try:
+            observations = read_queries(catalog, (c for c, count in plan if count), credential)
+        except ReferenceFailure as exc:
+            _err(str(exc))
+            return exit_codes.INFRA_ERROR
     target = McpRemoteTarget(
         environment.endpoint, credential, timeout_s=cfg.run.timeout_s, retries=cfg.run.retries
     )
@@ -300,7 +317,10 @@ def cmd_run(args: argparse.Namespace) -> int:
     )
     try:
         run = runner.run(
-            loaded.cases, history=history, started_at=datetime.fromisoformat(result.meta.started_at)
+            loaded.cases,
+            history=history,
+            observations=observations,
+            started_at=datetime.fromisoformat(result.meta.started_at),
         )
         result.cases = asyncio.run(_with_judge(ctx, run))
     except (FatalTargetError, JudgeFailure) as exc:
@@ -455,6 +475,7 @@ def build_parser() -> argparse.ArgumentParser:
     v = sub.add_parser("validate", help="validate suites and configuration without Fabric")
     v.add_argument("paths", nargs="*", help="suite files or folders")
     v.add_argument("--references", type=Path, help="check a local approval history file")
+    v.add_argument("--reference-queries", type=Path, help="check a reviewed query catalog offline")
     with_config(v)
     v.set_defaults(func=cmd_validate)
 
@@ -471,6 +492,9 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--out", default="out", help="output directory (default: out)")
     r.add_argument("--baseline", help="compare with this results.json for this run only")
     r.add_argument("--references", type=Path, help="local approval history for numeric.reference")
+    r.add_argument(
+        "--reference-queries", type=Path, help="authorize selected reads from a reviewed catalog"
+    )
     r.add_argument("--details", action="store_true", help="include answer excerpts in report.md")
     with_config(r)
     r.set_defaults(func=cmd_run)

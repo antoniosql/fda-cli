@@ -20,6 +20,8 @@ Implemented capabilities with archived changes.
   approved figures and identifies comparisons affected by revised data.
 - [Analytical checks (R42)](analytical-checks/spec.md) covers rankings, sets,
   table cells, numeric ranges, percentage changes and calendar intervals.
+- [Dynamic numeric references (R43)](dynamic-references/spec.md) covers reviewed
+  SQL, DAX and KQL reads, private observations and comparable snapshots.
 
 The [core evaluation](../changes/add-core-evaluation/proposal.md),
 [metrics](../changes/add-evaluation-metrics/proposal.md) and

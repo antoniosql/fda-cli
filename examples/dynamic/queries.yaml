@@ -1,0 +1,31 @@
+# Fictional destinations. Review each statement and replace these values before a live run.
+version: 1
+agent: sales
+environment: local
+identity: sales-reader
+visibility: all-markets
+snapshot: sales-fixture-v1
+timeout_s: 30
+queries:
+  warehouse-revenue:
+    language: sql
+    server: example.datawarehouse.fabric.microsoft.com
+    database: Sales Warehouse
+    scope: {metric: revenue, period: "2025", unit: EUR}
+    query: >-
+      SELECT SUM(RevenueEUR) AS Amount
+      FROM dbo.Orders WHERE OrderYear = 2025
+  model-orders:
+    language: dax
+    workspace_id: 00000000-0000-0000-0000-000000000001
+    dataset_id: 00000000-0000-0000-0000-000000000002
+    scope: {metric: orders, filters: [Spain]}
+    query: >-
+      EVALUATE ROW("Amount", CALCULATE(COUNTROWS('Orders'), 'Orders'[Country] = "Spain"))
+  eventhouse-checkouts:
+    language: kql
+    server: example.z0.kusto.fabric.microsoft.com
+    database: SalesEvents
+    scope: {metric: checkout events}
+    query: >-
+      Events | where Kind == "checkout" | count

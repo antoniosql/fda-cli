@@ -1,0 +1,29 @@
+version: 1
+agent: sales
+cases:
+  - id: revenue-from-warehouse
+    question: What was revenue in 2025 in EUR? Include the metric, year and currency.
+    severity: critical
+    tags: [sql]
+    repeat: 2
+    expect:
+      - numeric:
+          scope: {metric: revenue, period: "2025", unit: EUR}
+          reference: {source: warehouse-revenue, selection: query}
+          abs_tol: 0.01
+  - id: orders-from-model
+    question: How many orders came from Spain? Include the words Spain and orders.
+    tags: [dax]
+    expect:
+      - numeric:
+          scope: {metric: orders, filters: [Spain]}
+          reference: {source: model-orders, selection: query}
+          abs_tol: 0
+  - id: events-from-eventhouse
+    question: How many checkout events are there? Include the phrase checkout events.
+    tags: [kql]
+    expect:
+      - numeric:
+          scope: {metric: checkout events}
+          reference: {source: eventhouse-checkouts, selection: query}
+          abs_tol: 0

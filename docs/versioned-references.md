@@ -1,5 +1,8 @@
 # Check a restated figure
 
+For a current value read directly from a source, see [dynamic SQL, DAX and KQL
+references](dynamic-references.md). The workflow below uses historical approvals.
+
 Finance originally approved Q2 revenue of EUR 10,000,000 on 10 July. On 20 August
 it approved EUR 10,400,000 for the same quarter. To test the agent in September,
 choose which figure each question asks for. Keep a separate case ID for each

@@ -49,11 +49,12 @@ The [metrics change](../openspec/changes/add-evaluation-metrics/proposal.md) and
   specified time. Flag stale expectations separately from agent regressions (R40).
 - Check [rankings, sets and table cells](analytical-evaluation.md#check-rankings-and-table-cells),
   numeric ranges, signed percentage changes and date intervals without a judge (R42).
+- Read [dynamic references from SQL, DAX and KQL](dynamic-references.md) for scoped
+  numeric checks. Reuse each observation across attempts and compare only
+  compatible snapshots (R43).
 
 **Planned**
 
-- Explore read-only reference queries in SQL, DAX and KQL with explicit permissions and
-  comparable data snapshots. The current `reference_query` field is metadata.
 - Compare paraphrases and languages. Explore follow-up questions if the endpoint preserves
   context (R7) and generated-query checks when the execution mode exposes steps (R11).
 - Compare representative identities and row-level security contexts without mixing their

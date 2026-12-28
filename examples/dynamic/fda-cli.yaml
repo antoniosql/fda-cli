@@ -1,0 +1,8 @@
+version: 1
+agents:
+  sales:
+    suites: suite.yaml
+    environments:
+      local:
+        workspace_id: ${FDA_CLI_WORKSPACE_ID}
+        data_agent_id: ${FDA_CLI_SALES_AGENT_ID}

@@ -22,50 +22,63 @@ NUMBER_TOKEN = re.compile(r"(?<![\w.,])[-+−]?\d(?:[\d.,\u00a0\u202f']*\d)?")
 _SPACES = str.maketrans("", "", "\u00a0\u202f'")
 
 
-def _parse_token(token: str) -> list[float]:
+def _readings(token: str) -> list[str]:
+    """Keep normalised digits exact until the evaluator selects the numeric type."""
     t = token.translate(_SPACES).replace("−", "-")
-    sign = -1.0 if t.startswith("-") else 1.0
+    sign = "-" if t.startswith("-") else ""
     t = t.lstrip("+-")
     has_dot, has_comma = "." in t, "," in t
     if has_dot and has_comma:
         decimal = "." if t.rfind(".") > t.rfind(",") else ","
         thousands = "," if decimal == "." else "."
-        return [sign * float(t.replace(thousands, "").replace(decimal, "."))]
+        return [sign + t.replace(thousands, "").replace(decimal, ".")]
     sep = "." if has_dot else "," if has_comma else None
     if sep is None:
-        return [sign * float(t)]
+        return [sign + t]
     parts = t.split(sep)
     if len(parts) > 2:  # repeated separator -> thousands
         if all(len(p) == 3 for p in parts[1:]):
-            return [sign * float("".join(parts))]
+            return [sign + "".join(parts)]
         return []
     whole, frac = parts
-    as_decimal = sign * float(f"{whole}.{frac}")
+    as_decimal = f"{sign}{whole}.{frac}"
     if len(frac) == 3:  # ambiguous: 1.234 / 1,234
-        return [sign * float(whole + frac), as_decimal]
+        return [sign + whole + frac, as_decimal]
     return [as_decimal]
 
 
 def extract_numbers(text: str) -> list[float]:
     out: list[float] = []
     for match in NUMBER_TOKEN.finditer(text):
-        out.extend(_parse_token(match.group(0)))
+        out.extend(map(float, _readings(match.group(0))))
     return out
 
 
-def within(actual: float, expected: float, abs_tol: float | None, rel_tol: float | None) -> bool:
+def within(
+    actual: float | Decimal,
+    expected: float | Decimal,
+    abs_tol: float | None,
+    rel_tol: float | None,
+) -> bool:
+    if isinstance(actual, Decimal) or isinstance(expected, Decimal):
+        return analytical_within(actual, expected, abs_tol, rel_tol)
     if abs_tol is None and rel_tol is None:
         return math.isclose(actual, expected, rel_tol=1e-9, abs_tol=1e-9)
     return math.isclose(actual, expected, rel_tol=rel_tol or 0.0, abs_tol=abs_tol or 0.0)
 
 
 def analytical_within(
-    actual: float, expected: float, abs_tol: float | None, rel_tol: float | None
+    actual: float | Decimal,
+    expected: float | Decimal,
+    abs_tol: float | None,
+    rel_tol: float | None,
 ) -> bool:
-    """Apply R9's tolerance rule to R42 without losing exact decimal boundaries."""
+    """Apply R9's tolerance rule without losing exact decimal boundaries."""
     if abs_tol is None and rel_tol is None:
-        return within(actual, expected, None, None)
+        abs_tol = rel_tol = 1e-9
     a, b = Decimal(str(actual)), Decimal(str(expected))
+    if not abs_tol and not rel_tol:
+        return a == b
     margin = max(Decimal(str(abs_tol or 0)), Decimal(str(rel_tol or 0)) * max(abs(a), abs(b)))
     return abs(a - b) <= margin
 
@@ -91,20 +104,26 @@ def _unit(text: str, amount: re.Match[str], unit: str) -> bool:
     return False
 
 
-def read_number(token: str, locale: str | None, *, strict: bool = True) -> float | None:
-    """Return one finite reading without choosing by proximity to an expectation."""
+def _digits(token: str, locale: str | None, *, strict: bool = True) -> str | None:
+    """Disambiguate by locale without choosing by proximity to an expectation."""
     if strict and not _NUMBER_FORMAT.fullmatch(token):
         return None
-    try:
-        readings = _parse_token(token)
-    except ValueError:
-        return None
+    readings = _readings(token)
     if len(readings) == 1:
-        value = readings[0]
-    elif readings and locale:
+        return readings[0]
+    if readings and locale:
         decimal = "," if locale == "es-ES" else "."
-        value = readings[1 if decimal in token else 0]
-    else:
+        return readings[1 if decimal in token else 0]
+    return None
+
+
+def read_number(token: str, locale: str | None, *, strict: bool = True) -> float | None:
+    digits = _digits(token, locale, strict=strict)
+    if digits is None:
+        return None
+    try:
+        value = float(digits)
+    except ValueError:
         return None
     return value if math.isfinite(value) else None
 
@@ -164,8 +183,8 @@ def _signed_change(text: str, token: str, value: float) -> float | None:
     return -abs(value) if down else value
 
 
-Reading = tuple[str, float | None, str | None]
-ReadingMode = Literal["numeric", "numeric_range", "percentage_change"]
+Reading = tuple[str, float | Decimal | None, str | None]
+ReadingMode = Literal["numeric", "numeric_range", "percentage_change", "query"]
 
 
 def _uncertain_amount(text: str, amount: re.Match[str], unit: str | None) -> bool:
@@ -216,7 +235,13 @@ def _statement(
     bound_unit = unit or next((u for u in ("eur", "usd", "%", "$") if _unit(text, amount, u)), None)
     if mode != "numeric" and _uncertain_amount(text, amount, bound_unit):
         return "ambiguous_format", None, None
-    value = read_number(amount.group(), scope.locale if scope else None, strict=mode != "numeric")
+    locale = scope.locale if scope else None
+    if mode == "query":
+        digits = _digits(amount.group(), locale)
+        if digits is None:
+            return "ambiguous_format", None, None
+        return "bound", Decimal(digits), bound_unit
+    value = read_number(amount.group(), locale, strict=mode != "numeric")
     if value is None:
         return "ambiguous_format", None, None
     if mode == "percentage_change":
@@ -252,8 +277,11 @@ def read_amount(
     return "bound", value, bound_unit
 
 
-def _scoped(spec: NumericSpec, scope: NumericScope, answer: str, expected: float) -> Verdict:
-    code, value, unit = read_amount(answer, scope)
+def _scoped(
+    spec: NumericSpec, scope: NumericScope, answer: str, expected: float | Decimal
+) -> Verdict:
+    mode: ReadingMode = "query" if isinstance(expected, Decimal) else "numeric"
+    code, value, unit = read_amount(answer, scope, mode=mode)
     details = {"scope": scope.model_dump(exclude_none=True), "unit": unit}
     if value is None:
         return Verdict(
@@ -264,11 +292,17 @@ def _scoped(spec: NumericSpec, scope: NumericScope, answer: str, expected: float
         )
     ok = within(value, expected, spec.abs_tol, spec.rel_tol)
     code = "matched" if ok else "value_mismatch"
+    # Preserve the JSON number for ordinary figures. Use a decimal string if a
+    # float would conflate distinct high-precision readings in R27 agreement.
+    matched: str | float = float(value)
+    if isinstance(value, Decimal) and Decimal(str(matched)) != value:
+        digits = format(value, "f")
+        matched = digits.rstrip("0").rstrip(".") if "." in digits else digits
     return Verdict(
         "numeric",
         "pass" if ok else "fail",
         code,
-        {**details, "matched": value, "reason_code": code},
+        {**details, "matched": matched, "reason_code": code},
     )
 
 
@@ -286,7 +320,7 @@ def check_numeric(
                 code,
                 {"scope": spec.scope.model_dump(exclude_none=True), "reason_code": code},
             )
-        return _scoped(spec, spec.scope, resp.text, float(evidence.amount))
+        return _scoped(spec, spec.scope, resp.text, evidence.number)
     expected = spec.value
     assert expected is not None
     if spec.scope:

@@ -6,7 +6,8 @@ Define questions in YAML, check analytical answers, measure how often they vary 
 a new run with one you trust. Run the CLI from your terminal against a **published agent**
 through its MCP endpoint.
 
-**v0.2.0.dev1 · In development.** This checkout adds [analytical checks](docs/analytical-evaluation.md#check-rankings-and-table-cells),
+**v0.2.0.dev2 · In development.** This checkout adds [dynamic SQL, DAX and KQL references](docs/dynamic-references.md),
+[analytical checks](docs/analytical-evaluation.md#check-rankings-and-table-cells),
 [benchmark drafting and review](docs/benchmark-drafting.md) and
 [versioned numeric references](docs/versioned-references.md). The data-owner
 timing pilot is still pending. The examples use fictional data.
@@ -23,7 +24,7 @@ Use Python 3.11+ and pip. From the directory containing the development wheel, r
 the following commands. The wheel includes all scorers and starter files.
 
 ```sh
-python -m pip install ./fda_cli-0.2.0.dev1-py3-none-any.whl
+python -m pip install ./fda_cli-0.2.0.dev2-py3-none-any.whl
 fda-cli --version
 ```
 
@@ -111,6 +112,15 @@ then supply the same `--references` option to `run` with your own trusted data.
 
 ```sh
 fda-cli validate --config examples/revisions/fda-cli.yaml --references examples/revisions/september.yaml
+```
+
+For a current figure, use `selection: query` and a separate [reviewed catalog](examples/dynamic/queries.yaml).
+The CLI can read one number from a Fabric SQL endpoint, a semantic model or an
+Eventhouse. See [permissions and supported queries](docs/dynamic-references.md).
+Check all three examples offline without a database driver or credentials.
+
+```sh
+fda-cli validate --config examples/dynamic/fda-cli.yaml --reference-queries examples/dynamic/queries.yaml
 ```
 
 ## Evaluate a published agent

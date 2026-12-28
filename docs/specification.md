@@ -277,6 +277,13 @@ locally. Select evidence by labels and format before comparing with the expected
 Missing or mismatched evidence fails. Ambiguous readings are `unclear`. Keep extracted
 values private and require compatible checks for relative thresholds and metric deltas.
 
+**[R43 · Dynamic references](../openspec/specs/dynamic-references/spec.md).**
+For `numeric.reference.selection: query`, resolve the expected number from a
+[reviewed SQL, DAX or KQL catalog](dynamic-references.md) supplied explicitly with
+`--reference-queries`. Validate offline. Read each selected source once before
+asking questions. Fail closed on missing or ambiguous observations. Require matching
+query, destination, identity, visibility, snapshot and amount for relative comparisons.
+
 ## Suite and configuration contracts
 
 A suite declares `version: 1`, the logical `agent` key and a nonempty `cases` list.
@@ -360,10 +367,10 @@ for selecting a different configuration, preparing credentials and using the opt
 | Command | Effect |
 | --- | --- |
 | `fda-cli init [directory]` | Create a starter project in the specified or current directory |
-| `fda-cli validate [paths]` | Validate suites offline and optionally check an approval history with `--references` |
+| `fda-cli validate [paths]` | Validate suites offline. Use `--references` for approval history and `--reference-queries` for a reviewed query catalog |
 | `fda-cli import ground_truth.csv --agent sales` | Create a suite for review |
 | `fda-cli benchmark draft`, `review`, `export` | Prepare and review local material, then create a suite of approved cases |
-| `fda-cli run --agent sales --env local` | Evaluate a published agent. Optional flags include `--tags`, `--severity`, `--references`, `--baseline`, `--out` and `--details` |
+| `fda-cli run --agent sales --env local` | Evaluate a published agent. Optional flags include `--tags`, `--severity`, `--references`, `--reference-queries`, `--baseline`, `--out` and `--details` |
 | `fda-cli calibrate reviewed.yaml` | Replay fixed answers using configured judges, with aggregate and private calibration reports |
 | `fda-cli baseline update --from out/results.json` | Save the chosen reference |
 | `fda-cli report out/results.json --format md` | Render Markdown offline. Use `--format junit` for XML |

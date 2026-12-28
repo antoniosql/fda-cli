@@ -25,8 +25,10 @@ def _exclusion(case: CaseResult, before: CaseResult | None) -> str | None:
             return "evaluation settings changed or missing"
         for i, current in case.references.items():
             old = before.references[i]
-            if not current.approved or not old.approved:
-                return "missing or ambiguous approval"
+            if not current.available or not old.available:
+                return "missing or ambiguous reference evidence"
+            if current.query_hash != old.query_hash:
+                return "reference query or destination changed"
             if not current.same_figure(old):
                 return "different reference scope, selection or visibility"
             if not current.identity or current.identity != old.identity:
@@ -37,6 +39,10 @@ def _exclusion(case: CaseResult, before: CaseResult | None) -> str | None:
                 or (current.frozen_at != old.frozen_at)
             ):
                 return "snapshot or cutoff changed or missing"
+            if current.selection == "query":
+                if not current.same_amount(old):
+                    return "observed reference amount changed"
+                continue
             if (
                 old.revision != current.revision
                 or old.approved_at != current.approved_at
@@ -57,10 +63,14 @@ def _data_changed(case: CaseResult, before: CaseResult) -> bool:
         old = before.references.get(i)
         if (
             old
-            and old.approved
-            and current.approved
+            and old.available
+            and current.available
             and current.same_figure(old)
-            and old.revision != current.revision
+            and (
+                current.identity == old.identity
+                if current.selection == "query"
+                else old.revision != current.revision
+            )
             and not current.same_amount(old)
         ):
             return True
