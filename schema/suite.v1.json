@@ -249,6 +249,7 @@
         },
         "question": {
           "minLength": 1,
+          "pattern": "\\S",
           "title": "Question",
           "type": "string"
         },
@@ -361,8 +362,10 @@
           "title": "Reference Query"
         },
         "turns": {
-          "description": "Previous user turns (v0.2)",
+          "description": "Previous user questions to ask in order before evaluating the final question.",
           "items": {
+            "minLength": 1,
+            "pattern": "\\S",
             "type": "string"
           },
           "title": "Turns",

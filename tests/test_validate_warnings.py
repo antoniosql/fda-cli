@@ -5,6 +5,7 @@ from fda_cli.cli import main
 
 def test_offline_compatibility_warnings(write, capsys, monkeypatch):
     # R36 scenario: Offline compatibility warnings
+    # R7 scenario: Conversation authoring
     def offline(*args, **kwargs):
         pytest.fail("validation must stay offline")
 
@@ -31,6 +32,7 @@ cases:
       - query_contains: SELECT
   - id: follow-up
     turns: [PRIVATE]
+    repeat: 3
     question: What about last year?
     expect: [{llm_judge: {expected_answer: PRIVATE}}]
 """,
@@ -40,7 +42,11 @@ cases:
     assert "OK: 3 cases" in output.out
     trace, turns = output.err.splitlines()
     for warning in (trace, turns):
-        assert "warning" in warning and str(suite) in warning and "v0.2" in warning
+        assert "warning" in warning and str(suite) in warning
     assert "trace" in trace and "query_not_contains" in trace and trace.count("query_contains") == 1
+    assert "v0.2" in trace
     assert "turns" in turns and "follow-up" in turns
+    assert "client-managed" in turns and "pending" not in turns
+    assert "2 questions per attempt (repeat 3, 6 questions total)" in turns
+    assert "What about last year?" not in output.out + output.err
     assert "PRIVATE" not in output.out + output.err

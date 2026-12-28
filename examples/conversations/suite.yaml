@@ -1,0 +1,22 @@
+version: 1
+agent: sales
+defaults:
+  severity: critical
+  policy: all
+cases:
+  - id: orders-follow-up
+    turns:
+      - ¿Cuántos pedidos se hicieron en 2025?
+      - ¿Y en el mercado de España (Spain)?
+    question: ¿Y solo por el canal Online? Responde únicamente con el número entero.
+    consistency: {group: online-orders, language: es}
+    repeat: 2
+    expect:
+      - numeric: {value: 3, pick: first}
+      - regex: '^\s*[0-9]+\s*$'
+  - id: orders-direct
+    question: ¿Cuántos pedidos del mercado Spain se hicieron por el canal Online en 2025? Responde únicamente con el número entero.
+    consistency: {group: online-orders, language: es}
+    expect:
+      - numeric: {value: 3, pick: first}
+      - regex: '^\s*[0-9]+\s*$'

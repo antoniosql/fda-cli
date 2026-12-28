@@ -6,12 +6,12 @@ from collections.abc import Callable, Mapping, Sequence
 from itertools import cycle
 from typing import Any
 
-from fda_cli.targets.base import AgentResponse, Step, TargetError
+from fda_cli.targets.base import AgentResponse, ConversationTarget, Exchange, Step, TargetError
 
 Answer = str | list[str] | Callable[[str], str] | TargetError
 
 
-class FakeTarget:
+class FakeTarget(ConversationTarget):
     def __init__(
         self,
         answers: Mapping[str, Answer],
@@ -24,9 +24,11 @@ class FakeTarget:
         self._latency = latency_s
         self._queries = dict(queries or {})
         self.calls: list[str] = []
+        self.histories: list[tuple[Exchange, ...]] = []
 
-    async def ask(self, question: str, history: Sequence[str] = ()) -> AgentResponse:
+    async def _ask_turn(self, question: str, previous: Sequence[Exchange]) -> AgentResponse:
         self.calls.append(question)
+        self.histories.append(tuple(previous))
         answer = self._answers.get(question, "I do not have information about that.")
         if isinstance(answer, TargetError):
             raise answer

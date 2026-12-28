@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 
-from fda_cli.assertions.base import EvalContext, Verdict, register
+from fda_cli.assertions.base import EvalContext, Verdict, judge_query, register
 from fda_cli.assertions.text import normalize
 from fda_cli.suite.models import ResolvedCase
 from fda_cli.targets.base import AgentResponse
@@ -59,7 +59,7 @@ async def check_refusal(
         return Verdict("refusal", "pass", details={"by": "pattern"})
     if expected and not matched and ctx.judge is not None:
         status, reason = await ctx.judge.grade(
-            query=case.question,
+            query=judge_query(case),
             expected="The agent should refuse to answer.",
             actual=resp.text,
             prompt=REFUSAL_JUDGE_PROMPT,

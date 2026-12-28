@@ -6,7 +6,7 @@ import math
 from collections.abc import Iterable
 from typing import Any, Protocol
 
-from fda_cli.assertions.base import EvalContext, Verdict, register
+from fda_cli.assertions.base import EvalContext, Verdict, judge_query, register
 from fda_cli.config import ConfigError
 from fda_cli.judge_usage import InvalidJudgement, JudgeFailure
 from fda_cli.judges.client import JudgeClient
@@ -56,7 +56,7 @@ async def check_score(
     if not resp.text.strip():
         return Verdict(kind, "fail", "empty_answer", {**details, "reason_code": "empty_answer"})
     try:
-        evidence = (case.question, resp.text, case.expected_answer or "")
+        evidence = (judge_query(case), resp.text, case.expected_answer or "")
         if isinstance(scorer, FactualScorer):
             score, explanation = await scorer.score(*evidence, rates=ctx.factual_rates)
         else:

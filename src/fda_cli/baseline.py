@@ -16,17 +16,34 @@ from fda_cli.results import CaseResult, GateOutcome, RunMeta, RunResult
 FAILING = ("fail", "error")
 
 
+def _same_questions(case: CaseResult, before: CaseResult) -> bool:
+    # Compare declared user questions only. Prior agent replies can vary by design.
+    return (
+        case.agent == before.agent
+        and case.question == before.question
+        and case.turns == before.turns
+    )
+
+
+def _same_evaluation(case: CaseResult, before: CaseResult) -> bool:
+    return (
+        isinstance(case.evaluation_hash, str)
+        and bool(case.evaluation_hash.strip())
+        and case.evaluation_hash == before.evaluation_hash
+    )
+
+
 def _exclusion(case: CaseResult, before: CaseResult | None) -> str | None:
     """Compare like-for-like evidence before using a pair in either pass rate."""
     if not before:
         return "missing baseline case"
-    if case.agent != before.agent or case.question != before.question:
-        return "different agent or question"
+    if not _same_questions(case, before):
+        return "different agent or question sequence"
     if case.references.keys() != before.references.keys():
         return "missing reference evidence"
+    if (case.references or case.turns) and not _same_evaluation(case, before):
+        return "evaluation settings changed or missing"
     if case.references:
-        if not case.evaluation_hash or case.evaluation_hash != before.evaluation_hash:
-            return "evaluation settings changed or missing"
         for i, current in case.references.items():
             old = before.references[i]
             if not current.available or not old.available:
@@ -61,7 +78,7 @@ def _exclusion(case: CaseResult, before: CaseResult | None) -> str | None:
 
 
 def _data_changed(case: CaseResult, before: CaseResult) -> bool:
-    if case.agent != before.agent or case.question != before.question:
+    if not _same_questions(case, before) or (case.turns and not _same_evaluation(case, before)):
         return False
     for i, current in case.references.items():
         old = before.references.get(i)
@@ -95,10 +112,8 @@ def same_access(current: RunMeta, previous: RunMeta) -> bool:
 
 
 def _paired(current: RunResult, baseline: RunResult) -> bool:
-    return (
-        current.meta.access is not None
-        or any(c.references for c in current.cases)
-        or any(c.references for c in baseline.cases)
+    return current.meta.access is not None or any(
+        c.references or c.turns for run in (current, baseline) for c in run.cases
     )
 
 
@@ -192,10 +207,8 @@ def _latency_pairs(
             before is None
             or case.agent != now.agent
             or before.agent != old.agent
-            or case.question != before.question
-            or not isinstance(case.evaluation_hash, str)
-            or not case.evaluation_hash
-            or case.evaluation_hash != before.evaluation_hash
+            or not _same_questions(case, before)
+            or not _same_evaluation(case, before)
             or case.repeat != before.repeat
             or any(c.status in ("incomplete", "not_run") for c in (case, before))
             or any(type(c.repeat) is not int or len(c.attempts) != c.repeat for c in (case, before))
@@ -218,9 +231,11 @@ def comparable(current: RunResult, baseline: RunResult | None) -> tuple[bool, st
         before = previous.get(case.id)
         if (
             before
+            # A changed conversation excludes only its own pair (R7).
+            and not (case.turns or before.turns)
             and bool(case.references) == bool(before.references)
             and (current.meta.access is not None or case.advanced or before.advanced)
-            and (not case.evaluation_hash or before.evaluation_hash != case.evaluation_hash)
+            and not _same_evaluation(case, before)
         ):
             return (
                 False,

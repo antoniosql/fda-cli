@@ -120,9 +120,11 @@ def cmd_validate(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
         if case.turns:
+            cost = len(case.questions)
             print(
-                f"warning: {location} multi-turn support is still pending for v0.2. "
-                "Remove prior turns to run this case.",
+                f"warning: {location} client-managed conversation with prior turns uses "
+                f"{cost} questions per attempt (repeat {case.repeat}, "
+                f"{cost * case.repeat} questions total).",
                 file=sys.stderr,
             )
     count = len(result.cases)

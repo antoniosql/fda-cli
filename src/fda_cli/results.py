@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fda_cli import __version__
-from fda_cli.metrics import case_metrics, run_metrics
+from fda_cli.metrics import case_metrics, conversation_counts, run_metrics
 from fda_cli.performance import LatencyComparison, finite_number, latency_stats
 from fda_cli.references import Evidence
 from fda_cli.suite.models import CASE_ID_PATTERN, ConsistencySpec
@@ -30,6 +30,27 @@ class VerdictRecord:
 
 
 @dataclass
+class TurnRecord:
+    """Private cleaned response to a previous question, in declared order."""
+
+    answer: str
+    latency_s: float
+    task_recoveries: int | None = None
+
+    def __post_init__(self) -> None:
+        if (
+            not isinstance(self.answer, str)
+            or not finite_number(self.latency_s)
+            or self.latency_s < 0
+            or (
+                self.task_recoveries is not None
+                and (type(self.task_recoveries) is not int or self.task_recoveries < 0)
+            )
+        ):
+            raise ValueError("invalid prior turn")
+
+
+@dataclass
 class Attempt:
     status: str
     latency_s: float | None = None
@@ -38,6 +59,8 @@ class Attempt:
     verdicts: list[VerdictRecord] = field(default_factory=list)
     raw_answer: str | None = None  # Original text before target-specific cleanup, when changed.
     task_recoveries: int | None = None  # None for immediate responses.
+    turns: list[TurnRecord] = field(default_factory=list)
+    failed_turn: int | None = None  # One-based, including the final question.
 
 
 @dataclass
@@ -63,8 +86,23 @@ class CaseResult:
     comparison_exclusion: str | None = None
     consistency: dict[str, str] | None = None
     latency_regression_pct: float | None = None
+    turns: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
+        if not isinstance(self.turns, list) or any(
+            not isinstance(q, str) or not q.strip() for q in self.turns
+        ):
+            raise ValueError("invalid conversation questions")
+        for attempt in self.attempts:
+            position = attempt.failed_turn
+            if self.turns and attempt.status == "error":
+                if type(position) is not int or not 1 <= position <= len(self.turns) + 1:
+                    raise ValueError("invalid failed turn")
+            elif position is not None:
+                raise ValueError("unexpected failed turn")
+            completed = position - 1 if position is not None else len(self.turns)
+            if len(attempt.turns) != completed:
+                raise ValueError("incomplete conversation evidence")
         if self.consistency is not None:
             self.consistency = ConsistencySpec.model_validate(self.consistency).model_dump()
         if not self.metrics:
@@ -72,6 +110,8 @@ class CaseResult:
         else:
             # Recalculate from the recorded attempts, including pre-R46 results.
             self.metrics = {**self.metrics, "latency": latency_stats(self.attempts)}
+        if counts := conversation_counts([self]):
+            self.metrics["conversations"] = counts
         if self.latency_regression_pct is not None and not finite_number(
             self.latency_regression_pct
         ):
@@ -205,13 +245,15 @@ class RunResult:
         cases = []
         for c in data.get("cases", []):
             if not isinstance(c, dict) or not all(
-                isinstance(a, dict) for a in c.get("attempts", [])
+                isinstance(a, dict) and isinstance(a.get("turns", []), list)
+                for a in c.get("attempts", [])
             ):
                 raise ValueError("invalid case or attempt in results")
             attempts = [
                 Attempt(
-                    **{k: v for k, v in a.items() if k != "verdicts"},
+                    **{k: v for k, v in a.items() if k not in ("verdicts", "turns")},
                     verdicts=[VerdictRecord(**v) for v in a.get("verdicts", [])],
+                    turns=[TurnRecord(**t) for t in a.get("turns", [])],
                 )
                 for a in c.get("attempts", [])
             ]

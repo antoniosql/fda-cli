@@ -11,20 +11,26 @@ from fda_cli.assertions import EvalContext, combine, evaluate
 from fda_cli.assertions.numeric import within
 from fda_cli.metrics import case_hash
 from fda_cli.references import History, Selections, freeze_references, scope_key
-from fda_cli.results import Attempt, CaseResult, CaseStatus, VerdictRecord
+from fda_cli.results import Attempt, CaseResult, CaseStatus, TurnRecord, VerdictRecord
 from fda_cli.suite.models import AnalyticalSpec, Policy, ResolvedCase, ScoreSpec
-from fda_cli.targets.base import Target, TargetError
+from fda_cli.targets.base import AgentResponse, Target, TargetError
 
 
 class FatalTargetError(Exception):
     """Stops the run: authentication failure, agent not published, ... (exit code 3)."""
 
+    def __init__(self, message: str, attempt: Attempt) -> None:
+        super().__init__(message)
+        self.attempt = attempt
+
 
 def question_plan(cases: Sequence[ResolvedCase], budget: int) -> Iterator[tuple[ResolvedCase, int]]:
     """Reserve repetitions in order, independently of response timing."""
     for case in cases:
-        allocated = min(case.repeat, budget)
-        budget -= allocated
+        cost = len(case.questions)
+        allocated = min(case.repeat, budget // cost)
+        # Preserve suite order even when a shorter later question would fit.
+        budget = budget - allocated * cost if allocated == case.repeat else 0
         yield case, allocated
 
 
@@ -74,18 +80,41 @@ class Runner:
         self.target_hints: set[str] = set()
 
     async def _attempt(self, case: ResolvedCase) -> Attempt | None:
+        turns: list[TurnRecord] = []
+
+        def continue_conversation(response: AgentResponse) -> None:
+            if self._stopped:
+                raise asyncio.CancelledError
+            turns.append(
+                TurnRecord(response.text, round(response.latency_s, 3), response.task_recoveries)
+            )
+            # The target has completed a prior turn and is starting the next one.
+            self.questions_asked += 1
+
         async with self._sem:
             if self._stopped:
                 return None
             self.questions_asked += 1
             try:
-                resp = await self._target.ask(case.question, case.turns)
+                if case.turns:
+                    resp = await self._target.ask(
+                        case.question, case.turns, on_prior_answer=continue_conversation
+                    )
+                else:
+                    resp = await self._target.ask(case.question, case.turns)
             except TargetError as exc:
                 if exc.hint:
                     self.target_hints.add(exc.hint)
+                failed = Attempt(
+                    status="error",
+                    error=str(exc),
+                    turns=turns,
+                    failed_turn=len(turns) + 1 if case.turns else None,
+                    task_recoveries=exc.task_recoveries,
+                )
                 if exc.fatal:
-                    raise FatalTargetError(exc.hint or str(exc)) from exc
-                return Attempt(status="error", error=str(exc))
+                    raise FatalTargetError(exc.hint or str(exc), failed) from exc
+                return failed
         verdicts = await evaluate(case, resp, self._ctx)
         return Attempt(
             status=combine(verdicts),
@@ -93,6 +122,7 @@ class Runner:
             answer=resp.text,
             raw_answer=resp.raw_text,
             task_recoveries=resp.task_recoveries,
+            turns=turns,
             verdicts=[VerdictRecord(**asdict(v)) for v in verdicts],
         )
 
@@ -108,7 +138,7 @@ class Runner:
             # Stop queued calls immediately, before the parent cancels sibling tasks.
             self._stopped = True
             if isinstance(exc, FatalTargetError):
-                attempts.append(Attempt(status="error", error=str(exc)))
+                attempts.append(exc.attempt)
             if attempts:
                 self._record(case, attempts)
             raise
@@ -121,6 +151,7 @@ class Runner:
             agent=case.agent,
             suite_file=case.suite_file,
             question=case.question,
+            turns=list(case.turns),
             consistency=case.consistency.model_dump() if case.consistency else None,
             severity=case.severity,
             tags=list(case.tags),

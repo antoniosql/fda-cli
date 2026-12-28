@@ -151,6 +151,19 @@ def target_for(monkeypatch, answers):
     return target
 
 
+def test_unallocated_conversation_skips_dynamic_reads(project, write, monkeypatch, tmp_path):
+    # R7 scenario: Whole conversation budget
+    write("fda-cli.yaml", CONFIG + "run: {max_questions: 1}\n")
+    write("suite.yaml", SUITE.replace("    tags:", "    turns: [Previous]\n    tags:"))
+    monkeypatch.setattr(sql_reference, "read_sql", lambda *_: pytest.fail("unexpected SQL"))
+    target = FakeTarget({})
+    monkeypatch.setattr("fda_cli.targets.mcp_remote.McpRemoteTarget", lambda *a, **k: target)
+    assert main([*RUN, *QUERIES, "--out", "skipped"]) == 1
+    result = RunResult.read(tmp_path / "skipped/results.json")
+    assert result.usage.questions_asked == 0 and not target.calls
+    assert result.cases[0].status == "not_run" and result.cases[0].references == {}
+
+
 def test_freeze_and_report(project, write, monkeypatch, capsys):
     # R43 scenario: Read once per selected source
     # R43 scenario: Private evidence and offline replay

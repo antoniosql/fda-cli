@@ -39,6 +39,9 @@ The [metrics change](../openspec/changes/add-evaluation-metrics/proposal.md) and
 
 **Available in the development build**
 
+- Ask [follow-up questions](conversations.md) with client-managed context.
+  Compare the final response with a direct question and repeat each conversation
+  independently (R7). Live quality verification remains open.
 - [Draft benchmark cases](benchmark-drafting.md)
   from KPI definitions, report exports or frequently asked questions supplied by
   the team. Let the data owner edit, approve or reject each question and check.
@@ -65,8 +68,7 @@ The [metrics change](../openspec/changes/add-evaluation-metrics/proposal.md) and
 
 **Planned**
 
-- Explore follow-up questions if the endpoint preserves
-  context (R7) and generated-query checks when the execution mode exposes steps (R11).
+- Explore generated-query checks when the execution mode exposes steps (R11).
 
 **Benchmark preparation.** Start with a revenue KPI and a report export. Review
 two proposed phrasings and a question missing an approved figure. Export the

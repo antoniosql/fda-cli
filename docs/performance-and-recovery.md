@@ -38,6 +38,8 @@ millisecond. It excludes time waiting for a concurrency slot, reference
 queries, local assertions and judge calls. An ordinary call includes the wait
 for session readiness and the successful request. An accepted task includes
 polling, recovery delays and final retrieval in the same measurement.
+For a [conversation](conversations.md), the distribution and `max_latency_s`
+measure the final response. Earlier turn timings remain in the private transcript.
 
 | Report field | Interpretation |
 | --- | --- |

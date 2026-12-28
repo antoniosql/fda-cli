@@ -6,13 +6,16 @@ Unparseable judge output -> "unclear" (like Microsoft's summary), never pass or 
 
 from __future__ import annotations
 
+import re
 from typing import Protocol
 
-from fda_cli.assertions.base import EvalContext, Status, Verdict, register
+from fda_cli.assertions.base import EvalContext, Status, Verdict, judge_query, register
 from fda_cli.config import JudgeConfig
 from fda_cli.judges.client import JudgeClient
-from fda_cli.suite.models import JudgeSpec, ResolvedCase, validate_prompt
+from fda_cli.suite.models import PLACEHOLDERS, JudgeSpec, ResolvedCase, validate_prompt
 from fda_cli.targets.base import AgentResponse
+
+_FIELD = re.compile("|".join(map(re.escape, PLACEHOLDERS)))
 
 DEFAULT_PROMPT = (
     "You grade answers from a data agent.\n"
@@ -62,11 +65,9 @@ class LLMJudge(JudgeClient):
         self, *, query: str, expected: str, actual: str, prompt: str | None = None
     ) -> tuple[Status, str]:
         template = prompt or self.prompt
-        content = (
-            template.replace("{query}", query)
-            .replace("{expected_answer}", expected)
-            .replace("{actual_answer}", actual)
-        )
+        # Substitute only template fields. A user turn can itself contain braces.
+        values = {"{query}": query, "{expected_answer}": expected, "{actual_answer}": actual}
+        content = _FIELD.sub(lambda match: values[match[0]], template)
         output = await self.complete(content)
         return parse_verdict(output), output.strip()[:200]
 
@@ -78,6 +79,6 @@ async def check_judge(
     if ctx.judge is None:
         return Verdict("llm_judge", "unclear", "no judge configured")
     status, reason = await ctx.judge.grade(
-        query=case.question, expected=spec.expected_answer, actual=resp.text, prompt=spec.prompt
+        query=judge_query(case), expected=spec.expected_answer, actual=resp.text, prompt=spec.prompt
     )
     return Verdict("llm_judge", status, reason)

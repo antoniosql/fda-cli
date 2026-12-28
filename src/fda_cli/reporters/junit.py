@@ -51,8 +51,10 @@ def render(result: RunResult) -> str:
     for key, value in stats.items():
         if value is not None:
             ET.SubElement(properties, "property", name=f"latency.{key}", value=str(value))
-    for key, value in metrics.get("tasks", {}).items():
-        ET.SubElement(properties, "property", name=f"tasks.{key}", value=str(value))
+    for group in ("tasks", "conversations"):
+        for key, value in metrics.get(group, {}).items():
+            if value is not None:
+                ET.SubElement(properties, "property", name=f"{group}.{key}", value=str(value))
     peers: dict[tuple[str, str], list[str]] = {}
     if "consistency" in metrics:
         for group in metrics["consistency"]["groups"]:

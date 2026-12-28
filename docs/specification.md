@@ -121,9 +121,10 @@ Explicit service principal mode requires tenant and client IDs and an applicatio
 secret or certificate. Missing credentials stop the run with exit 3 before MCP.
 
 **R35 · Run-scoped MCP transport.** The adapter SHALL initialise and discover tools
-once per healthy session. Concurrent calls and repetitions share that session, each
-sending only its own question. Correlate each reply with its request. Replace the
-session after token expiry. After HTTP 401, reacquire credentials, open a fresh
+once per healthy session. Concurrent calls and repetitions share that session.
+Only R7 follow-ups carry context from the same attempt. Correlate each reply
+with its request. Replace the session after token expiry. After HTTP 401,
+reacquire credentials, open a fresh
 session and retry the affected operation once, independently of `run.retries`.
 A second 401, a 403 or an agent 404 stops the run with exit 3. Bound retries on throttling,
 timeouts and connection failures. Keep a healthy session on 429 and replace a
@@ -142,8 +143,16 @@ attempts using `all`, `majority` or `any`. A case with two passes and one failur
 `majority` passes and is flagged as unstable. The report shows the attempt statuses.
 
 **R6 · Budget, concurrency and retries.** The CLI SHALL limit concurrent questions, retry
-transient failures with backoff and respect `Retry-After` on HTTP 429. An attempt consumes
+transient failures with backoff and respect `Retry-After` on HTTP 429. Each user question consumes
 one unit of `run.max_questions`. Transport retries and judge calls do not consume this budget.
+
+**[R7 · Conversations and follow-up questions](../openspec/specs/conversations/spec.md).**
+Execute the user questions in `turns` in order, followed by `question`. Carry actual
+cleaned replies forward within this attempt. Evaluate the final response only.
+Reserve the whole conversation before starting it. Preserve earlier exchanges
+in private evidence and keep them isolated between attempts. For comparisons
+match the complete user sequence and evaluation settings. See the
+[conversation guide](conversations.md).
 
 **R34 · Budgeted repetitions.** The runner SHALL allocate attempts in selected suite
 order before scheduling work. If the budget runs out, keep the completed attempts,
@@ -209,7 +218,8 @@ the file. No branch name, remote repository or artifact service is required.
 
 **R36 · Actionable diagnostics.** Offline `validate` SHALL warn on stderr with
 the suite file and case ID when a valid case contains `query_*` assertions or
-prior `turns`. These warnings leave the exit code at 0. At run time, distinguish
+prior `turns`. Show the planned question count of each conversation. These
+warnings leave the exit code at 0. At run time, distinguish
 input, authentication, permissions, transport and tool errors. Identify failed or
 unclear check types and direct the user to private evidence. Exclude credentials,
 answers and raw server errors from diagnostics. Preserve the [CLI exit codes](#cli-contract).
@@ -330,7 +340,7 @@ The loader uses the Pydantic models and resolves suite defaults before execution
 | `repeat`, `policy` | 1–10 attempts, default 1. The default policy is `majority` |
 | `source` | Optional data source descriptor for diagnostics |
 | `reference_query` | Optional SQL, DAX or KQL metadata. The CLI does not execute it |
-| `turns` | Reserved for multi-turn evaluation (R7). Prior turns trigger a validation warning and a target error at execution |
+| `turns` | Optional ordered list of nonblank previous user questions. Each repetition executes the list and the final `question` |
 
 | Assertion | Interpretation |
 | --- | --- |
@@ -468,7 +478,7 @@ requires a new OpenSpec change. The following identifiers retain their original 
 
 | ID | Direction |
 | --- | --- |
-| R7, R11 | Explore multi-turn cases and checks on generated SQL, DAX or KQL when steps are available in v0.2 |
+| R11 | Explore checks on generated SQL, DAX or KQL when steps are available in v0.2 |
 | R18, R19 | In v0.3, propose reviewable few-shot changes for SQL or KQL and verified-answer candidates for semantic models |
 | R8 | Optional native evaluation using `evaluate_data_agent`. Investigate notebook execution and available steps if this adapter is prioritised |
 | R17, R21–R23 | Optional OneLake storage, Foundry export, ASSERT and OpenTelemetry adapters, unscheduled |

@@ -24,16 +24,17 @@ def fingerprint(data: object) -> str:
 
 
 def case_hash(case: ResolvedCase) -> str:
-    return fingerprint(
-        [
-            case.question,
-            case.expected_answer,
-            case.repeat,
-            case.policy,
-            case.turns,
-            [a.model_dump(mode="json", exclude_none=True) for a in case.expect],
-        ]
-    )
+    fields: list[object] = [
+        case.question,
+        case.expected_answer,
+        case.repeat,
+        case.policy,
+        case.turns,
+        [a.model_dump(mode="json", exclude_none=True) for a in case.expect],
+    ]
+    if case.turns:
+        fields.append("client-conversation-v1")
+    return fingerprint(fields)
 
 
 def judge_hash(ctx: EvalContext, cfg: JudgeConfig, cases: Iterable[ResolvedCase]) -> str | None:
@@ -86,9 +87,10 @@ def _counts(attempts: list[Attempt], planned: int | None) -> dict[str, Any]:
         "attempt_pass_rate": ratio(counts["pass"], eligible),
     }
     recoveries = [
-        a.task_recoveries
+        n
         for a in attempts
-        if type(a.task_recoveries) is int and a.task_recoveries >= 0
+        for n in (a.task_recoveries, *(t.task_recoveries for t in a.turns))
+        if type(n) is int and n >= 0
     ]
     if recoveries:
         result["tasks"] = {
@@ -125,12 +127,37 @@ def case_metrics(attempts: list[Attempt], planned: int | None) -> dict[str, Any]
     return result
 
 
+def conversation_counts(cases: list[CaseResult]) -> dict[str, int | None] | None:
+    """Count multi-turn attempts and the total question budget across all cases."""
+    conversations = [c for c in cases if c.turns]
+    if not conversations:
+        return None
+    return {
+        "started": sum(len(c.attempts) for c in conversations),
+        "planned": (
+            sum(c.repeat or 0 for c in conversations)
+            if all(c.repeat is not None for c in conversations)
+            else None
+        ),
+        "questions_asked": sum(
+            a.failed_turn or len(a.turns) + 1 for c in cases for a in c.attempts
+        ),
+        "questions_planned": (
+            sum((len(c.turns) + 1) * (c.repeat or 0) for c in cases)
+            if all(c.repeat is not None for c in cases)
+            else None
+        ),
+    }
+
+
 def run_metrics(cases: list[CaseResult]) -> dict[str, Any]:
     planned = (
         sum(c.repeat or 0 for c in cases) if all(c.repeat is not None for c in cases) else None
     )
     attempts = [a for c in cases for a in c.attempts]
     result = _counts(attempts, planned)
+    if conversations := conversation_counts(cases):
+        result["conversations"] = conversations
     result["latency"] = {**latency_stats(attempts), "slowest": slowest(cases)}
     rates = [
         c.metrics["verdict_consistency"]

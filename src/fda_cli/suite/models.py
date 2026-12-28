@@ -495,6 +495,7 @@ class AssertionSpec(StrictModel):
 LanguageTag = Annotated[
     str, Field(pattern=r"^[A-Za-z]{2,3}(?:-[A-Za-z]{4})?(?:-(?:[A-Za-z]{2}|[0-9]{3}))?$")
 ]
+UserQuestion = Annotated[Label, Field(strict=True)]
 
 
 class ConsistencySpec(StrictModel):
@@ -526,7 +527,7 @@ class Case(StrictModel):
         }
     )
     id: str = Field(pattern=CASE_ID_PATTERN, description="Stable id; baseline key. Never rename.")
-    question: str = Field(min_length=1)
+    question: UserQuestion
     expect: list[AssertionSpec] = Field(min_length=1)
     consistency: ConsistencySpec | SkipJsonSchema[None] = None
     expected_answer: Label | None = None
@@ -540,7 +541,11 @@ class Case(StrictModel):
         description="Data source expected to answer, e.g. lakehouse_tables:sales_lh",
     )
     reference_query: str | None = None
-    turns: list[str] = Field(default_factory=list, description="Previous user turns (v0.2)")
+    turns: list[UserQuestion] = Field(
+        default_factory=list,
+        strict=True,
+        description="Previous user questions to ask in order before evaluating the final question.",
+    )
 
     @field_validator("consistency")
     @classmethod
@@ -591,6 +596,11 @@ class ResolvedCase:
     suite_file: str
     expected_answer: str | None = None
     consistency: ConsistencySpec | None = None
+
+    @property
+    def questions(self) -> tuple[str, ...]:
+        """All user questions in a single attempt, in execution order."""
+        return (*self.turns, self.question)
 
     @property
     def needs_judge(self) -> bool:

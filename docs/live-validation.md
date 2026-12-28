@@ -185,10 +185,13 @@ IDs and raw business data. Check connection setup, tool discovery and tool invoc
 
 The [adapter](../src/fda_cli/targets/mcp_remote.py) shares a healthy MCP session for
 the run and discovers the tool once per session. Check the counts of `initialize`,
-`tools/list` and `tools/call` separately. Each tool call should contain only the
-current question. This verifies the client's request shape. Server-side context
-isolation remains unverified. A skipped `query_*` check supplies no evidence about
-the generated query. Conversation threads remain [planned](roadmap.md#v02--advanced-evaluation).
+`tools/list` and `tools/call` separately. A single-question case sends only its
+own question. For an optional [conversation check](conversations.md), allow seven
+additional questions on the unrestricted lab snapshot. Check that the two
+follow-ups and the independent direct question all yield 3. Inspect the earlier
+counts of 10 and 5 privately. This live conversation check is still pending.
+A skipped `query_*` check supplies no evidence about the generated query.
+
 For [task recovery](performance-and-recovery.md#recover-an-interrupted-task),
 record the negotiated version, the server and tool capabilities and the counts
 of `tasks/get` and `tasks/result`. Keep IDs private. The offline contract tests
@@ -603,7 +606,7 @@ runs. For valid, nonempty answers, budget one request per binary check or rubric
 and two per direction of factual evaluation. F1 uses both directions. Precision,
 recall and F1 together reuse the same four requests per answer. The draft uses six
 requests per record. Retries, empty answers and invalid output change the count.
-`run.max_questions` limits scheduled Fabric attempts per run. The lab budget of 50
+`run.max_questions` limits scheduled user questions per run. The lab budget of 50
 covers all core repetitions. Check for zero `metrics.unstarted` and no `incomplete`
 or `not_run` cases before considering a baseline. The budget does not cap MCP retries,
 model calls or spend. Agree a resource budget and stop after the pilot if projected usage

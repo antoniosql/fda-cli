@@ -104,15 +104,15 @@ def group_errors(cases: Sequence[ResolvedCase]) -> Iterator[tuple[int, str]]:
     if len(cases) < 2:
         yield 0, "a consistency group requires at least two distinct questions"
         return
-    questions: set[str] = set()
+    sequences: set[tuple[str, ...]] = set()
     languages: dict[str, ResolvedCase] = {}
     first = cases[0]
     kinds = [check.kind for check in first.expect]
     for i, case in enumerate(cases):
-        question = " ".join(case.question.casefold().split())
-        if not question or question in questions:
+        sequence = tuple(" ".join(q.casefold().split()) for q in case.questions)
+        if not all(sequence) or sequence in sequences:
             yield i, "expected distinct nonblank questions in the consistency group"
-        questions.add(question)
+        sequences.add(sequence)
         if (
             case.consistency is None
             or first.consistency is None

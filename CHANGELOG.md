@@ -2,7 +2,23 @@
 
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and semantic versioning.
 
-## [0.2.0.dev5] - Unreleased
+## [0.2.0.dev6] - Unreleased
+
+### Added
+
+- [Conversations and follow-up questions](docs/conversations.md). Run each
+  previous question on the published agent, carry its reply into the next
+  question and evaluate the final answer. Reserve complete conversations,
+  isolate repetitions and compare only compatible histories.
+- Private per-turn evidence and safe usage counts in reports. The
+  [example](examples/conversations/suite.yaml) compares a follow-up with a
+  self-contained question on fictional data.
+
+### Fixed
+
+- The binary judge preserves literal template fields in user questions and answers.
+
+## [0.2.0.dev5] - Local development build
 
 ### Added
 

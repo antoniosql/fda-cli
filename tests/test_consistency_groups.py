@@ -62,7 +62,6 @@ def test_groups_are_explicit_and_agent_local(write, tmp_path):
     "bad",
     [
         variant("second", "en", "  PRIVATE   REVENUE?  "),
-        variant("second", "en", "    "),
         variant("second", "es", "¿Total?", TOTAL.replace("81944.50", "99999.05")),
         variant("second", "en", "Total?", TOTAL.replace("0.01", "0.05")),
         variant("second", "es", "¿Total?", TOTAL.replace("2025", "2024")),

@@ -40,12 +40,19 @@ def check_summary(case: CaseResult, *, details: bool = False) -> str:
     issues = diagnostics(case)
     if case.status == "incomplete":
         issues.append(f"{len(case.attempts)}/{case.repeat} attempts completed")
+    # A provider or judge can echo earlier questions even in an error message.
+    include_reasons = details and not case.turns
     for attempt in case.attempts:
         if attempt.error:
-            issues.append(attempt.error if details else "target error")
+            if attempt.failed_turn is not None:
+                issues.append(
+                    f"target error at turn {attempt.failed_turn} of {len(case.turns) + 1}"
+                )
+            else:
+                issues.append(attempt.error if include_reasons else "target error")
         for verdict in attempt.verdicts:
             if verdict.status in ("fail", "unclear", "skipped"):
-                reason = verdict.reason if details and verdict.reason else verdict.status
+                reason = verdict.reason if include_reasons and verdict.reason else verdict.status
                 issues.append(f"{verdict.kind}: {reason}")
     return ", ".join(dict.fromkeys(issues))
 
@@ -72,6 +79,13 @@ def attempt_summary(result: RunResult, m: dict[str, Any], gate: GateOutcome | No
         f"Verdict consistency {rate(m['verdict_consistency'])} "
         f"({m['eligible_cases']}/{len(result.cases)} cases eligible)",
     ]
+    if conv := m.get("conversations"):
+        attempts = conv["planned"] if conv["planned"] is not None else "?"
+        questions = conv["questions_planned"] if conv["questions_planned"] is not None else "?"
+        rows.append(
+            f"Conversations {conv['started']}/{attempts} started · "
+            f"Questions {conv['questions_asked']}/{questions} asked across all cases"
+        )
     if any(ref.frozen_at for c in result.cases for ref in c.references.values()):
         rows.append("Frozen data snapshot and reference history")
     if gate and gate.compared_cases is not None:

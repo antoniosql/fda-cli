@@ -10,8 +10,9 @@ without exposing private data. Recognise common refusals locally.
 
 ### Requirement: Budgeted repetitions (R34)
 
-The runner SHALL allocate attempts in suite order before scheduling concurrent work.
-It SHALL keep all completed attempts and close its target on every exit.
+The runner SHALL allocate complete attempts in suite order before scheduling concurrent work.
+Reserve all questions in a conversation together. It SHALL keep all completed attempts and
+close its target on every exit.
 
 #### Scenario: Partial case
 
@@ -27,7 +28,8 @@ It SHALL keep all completed attempts and close its target on every exit.
 ### Requirement: Run-scoped MCP transport (R35)
 
 The target SHALL share a healthy session and discovery across concurrent questions,
-keeping calls independent without sending prior turns. Resources SHALL close on exit.
+keeping calls independent. Only R7 follow-ups carry earlier exchanges from the same
+attempt. Resources SHALL close on exit.
 
 #### Scenario: Concurrent independent questions
 
@@ -37,7 +39,7 @@ keeping calls independent without sending prior turns. Resources SHALL close on 
 #### Scenario: Renew a rejected credential
 
 - **WHEN** Fabric returns 401
-- **THEN** reacquire the token, reopen the session and retry the affected question once independently of transient retries
+- **THEN** reacquire the token, reopen the session and retry the affected operation once independently of transient retries
 - **AND** another 401, a 403 or an unpublished agent stops the run with actionable diagnostics
 
 #### Scenario: Temporary transport failures
@@ -53,7 +55,7 @@ tool errors and evaluation failures without revealing credentials or raw target 
 #### Scenario: Offline compatibility warnings
 
 - **WHEN** a valid suite includes query checks or prior turns
-- **THEN** validate identifies affected cases and unsupported features without connecting or failing validation
+- **THEN** validate identifies unsupported checks and the question cost of client-managed conversations without connecting, printing prompts or failing validation
 
 #### Scenario: Actionable failure
 

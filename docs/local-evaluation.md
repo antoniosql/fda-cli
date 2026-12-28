@@ -188,12 +188,12 @@ private JSON to distinguish `pattern` from `judge`.
 The example's `reference_query` records how the expected value was obtained. The CLI
 never executes that field. [Dynamic references](dynamic-references.md) require a
 separate reviewed catalog. Offline `validate` identifies the suite file and case ID
-for two compatibility warnings. A valid suite still exits 0.
+for two warnings. A valid suite still exits 0.
 
 - The v0.1 MCP adapter skips `query_contains` and `query_not_contains` because
   generated query steps are unavailable. Keep a check on the answer itself.
-- A nonempty `turns` list requires conversation support. Remove prior turns and
-  make the question self-contained to avoid a target error when running it.
+- A nonempty `turns` list starts a [conversation](conversations.md). Check the
+  reported number of questions per attempt and the cost of all repetitions.
 
 ### Fabric CSV notices
 
@@ -225,7 +225,8 @@ Use `--tags` and `--severity` together to narrow the selection. For example,
 
 ### Attempt budgets and recovery
 
-Set `run.max_questions` to at least the sum of the selected `repeat` values. The CLI
+Set `run.max_questions` to cover `repeat × (1 + number of prior turns)` for each
+selected case. A conversation starts only if all its questions fit. The CLI
 reserves attempts in suite order before running questions concurrently. Suppose
 you select cases requiring three, three and one attempts and set the budget to five.
 The first case gets three attempts, the second is `incomplete` with two attempts
@@ -233,10 +234,10 @@ and the last is `not_run`. The run exits 1 even if all five answers pass. Increa
 concurrency cannot make up the shortfall.
 
 Inspect `metrics.planned`, `metrics.started` and `metrics.unstarted` in the private
-results. The budget counts question attempts. Network retries and judge requests
+results. The budget counts user questions. Network retries and judge requests
 can add calls and cost. The CLI reuses a healthy MCP session for overlapping
-requests and repetitions, discovers the tool once per session and sends only the
-current question. It closes the session when the run ends.
+requests and repetitions and discovers the tool once per session. A follow-up
+includes earlier exchanges within its attempt. The CLI closes the session when the run ends.
 
 When Fabric returns 401, the CLI requests a token again, opens a new session and
 retries the operation once, even with `run.retries: 0`. Temporary failures such as

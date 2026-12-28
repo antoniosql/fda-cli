@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import json
 import time
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
@@ -55,6 +56,15 @@ class EvalContext:
 Checker = Callable[[Any, ResolvedCase, AgentResponse, EvalContext], Verdict | Awaitable[Verdict]]
 
 REGISTRY: dict[str, Checker] = {}
+
+
+def judge_query(case: ResolvedCase) -> str:
+    """Resolve follow-up wording using only authored questions, never prior replies."""
+    if not case.turns:
+        return case.question
+    return json.dumps(
+        {"prior_questions": case.turns, "question": case.question}, ensure_ascii=False
+    )
 
 
 def register(kind: str) -> Callable[[Checker], Checker]:

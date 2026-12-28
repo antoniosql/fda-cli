@@ -6,7 +6,8 @@ Define questions in YAML, check analytical answers, measure how often they vary 
 a new run with one you trust. Run the CLI from your terminal against a **published agent**
 through its MCP endpoint.
 
-**v0.2.0.dev5 · In development.** This checkout adds
+**v0.2.0.dev6 · In development.** This checkout adds
+[conversations and follow-up questions](docs/conversations.md),
 [response time comparisons and MCP task recovery](docs/performance-and-recovery.md),
 [identity and RLS comparisons](docs/identity-comparison.md),
 [consistency across paraphrases and languages](docs/variant-consistency.md),
@@ -18,8 +19,7 @@ timing pilot is still pending. The examples use fictional data.
 
 **v0.1.0rc2 · Previous release candidate.** The [service principal smoke test](docs/live-validation.md#service-principal-smoke-test-on-2026-12-27)
 passed with a client secret. The [first-run timing check](openspec/changes/add-core-evaluation/tasks.md#6-release)
-on a fresh machine is still open. Conversation support and generated-query
-checks are planned for
+on a fresh machine is still open. Generated-query checks are planned for
 [v0.2](docs/roadmap.md#v02--advanced-evaluation).
 
 ## Install
@@ -28,7 +28,7 @@ Use Python 3.11+ and pip. From the directory containing the development wheel, r
 the following commands. The wheel includes all scorers and starter files.
 
 ```sh
-python -m pip install ./fda_cli-0.2.0.dev5-py3-none-any.whl
+python -m pip install ./fda_cli-0.2.0.dev6-py3-none-any.whl
 fda-cli --version
 ```
 
@@ -169,9 +169,14 @@ fda-cli run --env-file .env --config examples/quickstart/fda-cli.yaml --agent sa
 ```
 
 The `kpi` case uses numeric and latency checks. The CLI reuses a healthy MCP session
-across questions and sends each question without prior turns. The full suite also
+across questions. Each attempt starts with an empty history. The full suite also
 checks refusals and includes an optional LLM judge that requires
 [additional configuration](docs/local-evaluation.md#use-a-judge).
+
+For a [follow-up](docs/conversations.md), list the previous user questions in
+`turns` and put the final question in `question`. The CLI asks each in order and
+checks the final answer. The [Spanish example](examples/conversations/suite.yaml)
+compares a three-question conversation with the same request in a single question.
 
 The report shows response time percentiles, missing timings and the five slowest
 cases. You can [set p95 limits](docs/performance-and-recovery.md) for a run or
@@ -228,7 +233,7 @@ fda-cli calibrate --env-file .env examples/quickstart/calibration.yaml --config 
 | Command | Purpose |
 | --- | --- |
 | `init [directory]` | Create a first suite, configuration and environment template offline |
-| `validate` | Check files offline and warn about unsupported query checks or prior turns |
+| `validate` | Check files offline, flag unsupported query checks and show conversation costs |
 | `import` | Convert a CSV containing `question` and `expected_answer` into YAML |
 | `benchmark draft`, `review`, `export` | Propose, verify and export scoped numeric cases into a new suite |
 | `run` | Evaluate selected cases and apply configured thresholds |
@@ -243,7 +248,8 @@ and `junit.xml`. **Keep JSON files and baselines private.** They include the eva
 [verified CSV export notice](docs/local-evaluation.md#fabric-csv-notices).
 Markdown omits answer excerpts by default and JUnit always omits them.
 
-Set `run.max_questions` high enough for every selected repetition. A case that
+Set `run.max_questions` high enough for every question in each selected repetition.
+Two prior turns and a final question repeated twice cost six questions. A case that
 receives only two of three attempts is `incomplete` even if both pass. A budget
 shortfall makes the run exit 1. See [attempt budgets and recovery](docs/local-evaluation.md#attempt-budgets-and-recovery).
 

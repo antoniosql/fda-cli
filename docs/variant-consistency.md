@@ -70,8 +70,10 @@ change the evaluation fingerprint used for baseline comparisons.
   `en`, `en-US`, `es-419` and `zh-Hant-TW`. The primary language determines
   the pair type, so `en` and `en-US` count as paraphrases. Set `locale` on
   the check separately to control number parsing.
-- Each group needs at least two distinct questions for the same agent. Groups
-  can span files. Keep the same source, policy, ordered assertion kinds,
+- Each group needs at least two distinct questions for the same agent.
+  For [conversations](conversations.md) the CLI considers the full sequence
+  of user questions and compares only final answers. Groups can span files.
+  Keep the same source, policy, ordered assertion kinds,
   quantitative targets, units, periods, tolerances and reference selections.
   Translate labels such as `revenue` and `ingresos` for fixed expectations.
   Check that translated labels and filters refer to the same business concepts.
