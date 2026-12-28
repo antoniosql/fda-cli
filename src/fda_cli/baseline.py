@@ -7,32 +7,114 @@ from pathlib import Path
 
 from fda_cli.config import GateConfig
 from fda_cli.metrics import changes
-from fda_cli.results import GateOutcome, RunResult
+from fda_cli.results import CaseResult, GateOutcome, RunResult
 
 FAILING = ("fail", "error")
+
+
+def _exclusion(case: CaseResult, before: CaseResult | None) -> str | None:
+    """Compare like-for-like evidence before using a pair in either pass rate."""
+    if not before:
+        return "missing baseline case"
+    if case.agent != before.agent or case.question != before.question:
+        return "different agent or question"
+    if case.references.keys() != before.references.keys():
+        return "missing reference evidence"
+    if case.references:
+        if not case.evaluation_hash or case.evaluation_hash != before.evaluation_hash:
+            return "evaluation settings changed or missing"
+        for i, current in case.references.items():
+            old = before.references[i]
+            if not current.approved or not old.approved:
+                return "missing or ambiguous approval"
+            if not current.same_figure(old):
+                return "different reference scope, selection or visibility"
+            if not current.identity or current.identity != old.identity:
+                return "identity changed or missing"
+            if (
+                not current.snapshot
+                or current.snapshot != old.snapshot
+                or (current.frozen_at != old.frozen_at)
+            ):
+                return "snapshot or cutoff changed or missing"
+            if (
+                old.revision != current.revision
+                or old.approved_at != current.approved_at
+                or not current.same_amount(old)
+            ):
+                return "approved revision changed"
+        if before.unstable or case.unstable:
+            return "unstable case"
+    if any(c.status not in ("pass", "fail", "error") for c in (before, case)):
+        return "no decisive pair"
+    return None
+
+
+def _data_changed(case: CaseResult, before: CaseResult) -> bool:
+    if case.agent != before.agent or case.question != before.question:
+        return False
+    for i, current in case.references.items():
+        old = before.references.get(i)
+        if (
+            old
+            and old.approved
+            and current.approved
+            and current.same_figure(old)
+            and old.revision != current.revision
+            and not current.same_amount(old)
+        ):
+            return True
+    return False
+
+
+def _versioned(current: RunResult, baseline: RunResult) -> bool:
+    return any(c.references for c in current.cases) or any(c.references for c in baseline.cases)
 
 
 def classify(current: RunResult, baseline: RunResult | None) -> None:
     """Set `baseline_status` on every case of `current`."""
     previous = {c.id: c for c in baseline.cases} if baseline else {}
     compatible, _ = comparable(current, baseline)
+    paired = baseline is not None and _versioned(current, baseline)
     for case in current.cases:
         before = previous.get(case.id)
+        case.diagnostics = [
+            d for d in case.diagnostics if d not in ("data_change", "agent_regression")
+        ]
+        case.comparison_exclusion = None
+        if paired:
+            if before and _data_changed(case, before):
+                case.diagnostics.append("data_change")
+            case.comparison_exclusion = (
+                _exclusion(case, before) if compatible else "incompatible evaluation settings"
+            )
         if case.status == "incomplete":
             case.baseline_status = "incomplete"
             case.deltas_pp = {}
             continue
         if before and before.status == "incomplete":
             before = None
-        case.deltas_pp = changes(case.metrics, before.metrics) if before and compatible else {}
+        case.deltas_pp = (
+            changes(case.metrics, before.metrics)
+            if before and compatible and not case.comparison_exclusion
+            else {}
+        )
         if case.unstable:
             case.baseline_status = "unstable"
         elif before is None:
             case.baseline_status = "new"
         elif case.status in ("unclear", "not_run", "skipped"):
             case.baseline_status = case.status
+        elif case.comparison_exclusion:
+            case.baseline_status = "excluded"
         elif before.status == "pass" and case.status in FAILING:
             case.baseline_status = "regression"
+            if case.status == "fail" and any(
+                v.status == "fail" and v.kind == "numeric" and str(i) in case.references
+                for attempt in case.attempts
+                for i, v in enumerate(attempt.verdicts)
+            ):
+                case.diagnostics.append("agent_regression")
         elif before.status in FAILING and case.status == "pass":
             case.baseline_status = "fixed"
         elif case.status in FAILING:
@@ -44,13 +126,16 @@ def classify(current: RunResult, baseline: RunResult | None) -> None:
 def comparable(current: RunResult, baseline: RunResult | None) -> tuple[bool, str | None]:
     if baseline is None:
         return False, "no baseline found: only absolute rules apply"
-    if baseline.meta.judge_hash != current.meta.judge_hash:
+    if baseline.meta.judge_hash != current.meta.judge_hash or any(
+        run.meta.judge_model and not run.meta.judge_hash for run in (current, baseline)
+    ):
         return False, "judge settings changed: baseline comparison skipped"
     previous = {c.id: c for c in baseline.cases}
     for case in current.cases:
         before = previous.get(case.id)
         if (
             before
+            and bool(case.references) == bool(before.references)
             and (case.advanced or before.advanced)
             and (not case.evaluation_hash or before.evaluation_hash != case.evaluation_hash)
         ):
@@ -62,6 +147,7 @@ def comparable(current: RunResult, baseline: RunResult | None) -> tuple[bool, st
 
 
 def evaluate_gate(current: RunResult, baseline: RunResult | None, cfg: GateConfig) -> GateOutcome:
+    classify(current, baseline)
     out = GateOutcome(passed=True, pass_rate=current.pass_rate)
     ok_to_compare, warning = comparable(current, baseline)
     if warning:
@@ -86,8 +172,31 @@ def evaluate_gate(current: RunResult, baseline: RunResult | None, cfg: GateConfi
                 f"({len(case.attempts)}/{case.repeat} attempts). Increase run.max_questions."
             )
 
-    if ok_to_compare and baseline is not None:
+    if baseline is not None and _versioned(current, baseline):
+        previous = {c.id: c for c in baseline.cases}
+        pairs = [c for c in current.cases if not c.comparison_exclusion]
+        out.compared_cases = len(pairs)
+        out.pass_rate = None
+        if ok_to_compare:
+            out.warnings.extend(
+                f"{c.id} excluded: {c.comparison_exclusion}"
+                for c in current.cases
+                if c.comparison_exclusion
+            )
+            for removed in sorted(previous.keys() - {c.id for c in current.cases}):
+                out.warnings.append(f"{removed} excluded: missing current case")
+            if pairs:
+                out.pass_rate = sum(c.status == "pass" for c in pairs) / len(pairs)
+                out.baseline_pass_rate = sum(previous[c.id].status == "pass" for c in pairs) / len(
+                    pairs
+                )
+            else:
+                out.warnings.append("no comparable cases: only absolute rules apply")
+                ok_to_compare = False
+    elif ok_to_compare and baseline is not None:
         out.baseline_pass_rate = baseline.pass_rate
+
+    if ok_to_compare:
         out.regressions = [c.id for c in current.cases if c.baseline_status == "regression"]
         if cfg.max_new_failures is not None and len(out.regressions) > cfg.max_new_failures:
             out.reasons.append(

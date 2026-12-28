@@ -78,7 +78,7 @@ def load_file(path: Path) -> tuple[Suite | None, Any, list[Problem]]:
         raw = yaml.load(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError):
         return None, None, [Problem(str(path), None, "cannot read UTF-8 suite file")]
-    except YAMLError as exc:
+    except (YAMLError, ValueError, OverflowError) as exc:
         line = getattr(getattr(exc, "problem_mark", None), "line", None)
         message = "invalid suite YAML. Check indentation and syntax."
         return None, None, [Problem(str(path), line + 1 if line is not None else None, message)]

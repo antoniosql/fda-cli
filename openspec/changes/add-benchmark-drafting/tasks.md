@@ -1,10 +1,14 @@
 # Assisted benchmark drafting · v0.2
 
-Implementation remains pending. Cover each [scenario](specs/benchmark-drafting/spec.md)
+Cover each [scenario](specs/benchmark-drafting/spec.md)
 with a named pytest comment such as `# R41 scenario: Recheck edited cases`.
 
-- [ ] 1. Define local inputs and a private draft format with evidence, scope, stable IDs and review state. Add fictional fixtures.
-- [ ] 2. Generate candidate questions and checks. Test model opt-in, missing evidence and isolation from the agent under test.
-- [ ] 3. Support owner review, rejection, deferral and reapproval after edits. Verify that only supported cases can be approved.
-- [ ] 4. Export approved cases to a new suite. Validate offline and test duplicate IDs, existing files and compatibility with CSV import.
+- [x] 1. Define local inputs and a private draft format with evidence, scope, stable IDs and review state. Add fictional fixtures.
+- [x] 2. Generate candidate questions and checks. Test model opt-in, missing evidence and isolation from the agent under test.
+- [x] 3. Support owner review, rejection, deferral and reapproval after edits. Verify that only supported cases can be approved.
+- [x] 4. Export approved cases to a new suite. Validate offline and test duplicate IDs, existing files and compatibility with CSV import.
 - [ ] 5. Run the [timed pilot](design.md#measure-the-owners-time), compare coverage and accuracy, and document observed effort and limitations.
+
+The [walkthrough](../../../docs/benchmark-drafting.md) uses fictional data. Offline
+tests cover the four scenarios, including optional model calls with a mock transport.
+Owner review time and comparative accuracy remain unmeasured.

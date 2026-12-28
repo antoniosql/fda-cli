@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable, Sequence
-from dataclasses import asdict
+from dataclasses import asdict, replace
+from datetime import UTC, datetime
 
 from fda_cli.assertions import EvalContext, combine, evaluate
+from fda_cli.assertions.numeric import within
 from fda_cli.metrics import case_hash
+from fda_cli.references import History, freeze_references, scope_key
 from fda_cli.results import Attempt, CaseResult, CaseStatus, VerdictRecord
 from fda_cli.suite.models import Policy, ResolvedCase
 from fda_cli.targets.base import Target, TargetError
@@ -126,15 +129,38 @@ class Runner:
             unstable=len({s for s in statuses if s in ("pass", "fail")}) > 1,
             attempts=attempts,
         )
+        for index, check in enumerate(case.expect):
+            spec = check.numeric
+            if not spec or not spec.reference or not spec.scope:
+                continue
+            evidence = self._ctx.references[spec.reference, scope_key(spec.scope)]
+            result.references[str(index)] = evidence
+            if evidence.reason:
+                result.diagnostics.append(evidence.reason)
+            elif (
+                evidence.amount is not None
+                and spec.value is not None
+                and not within(spec.value, float(evidence.amount), spec.abs_tol, spec.rel_tol)
+            ):
+                result.diagnostics.append("outdated_expectation")
+        result.diagnostics = list(dict.fromkeys(result.diagnostics))
         if self._on_case_done:
             self._on_case_done(result)
         return result
 
-    async def run(self, cases: Sequence[ResolvedCase]) -> list[CaseResult]:
+    async def run(
+        self,
+        cases: Sequence[ResolvedCase],
+        *,
+        history: History | None = None,
+        started_at: datetime | None = None,
+    ) -> list[CaseResult]:
         # Reserve each case's repetitions in order, independently of response timing.
         remaining = self._budget
         tasks: list[asyncio.Task[CaseResult]] = []
         try:
+            references = freeze_references(cases, history, started_at or datetime.now(UTC))
+            self._ctx = replace(self._ctx, references=references)
             for case in cases:
                 allocated = min(case.repeat, remaining)
                 remaining -= allocated

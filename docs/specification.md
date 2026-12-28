@@ -257,6 +257,20 @@ checks. See the [score definitions](analytical-evaluation.md#score-an-explanatio
 Independent directions measure claim support in the answer and coverage of the reference.
 Share each direction only within an attempt or calibration record. Compare unrounded scores.
 
+## Advanced evaluation in v0.2 development
+
+**[R40 · Versioned references](../openspec/specs/versioned-references/spec.md).**
+For opted-in scoped numeric checks, select the [approved figure](versioned-references.md)
+once at run start. Support original, latest and inclusive historical selection.
+Missing or conflicting evidence yields `unclear`. Compare only eligible pairs and
+distinguish a data change, an outdated suite expectation and an agent regression.
+Preserve the absolute rules, private evidence and offline decision.
+
+**[R41 · Benchmark drafting](../openspec/changes/add-benchmark-drafting/specs/benchmark-drafting/spec.md).**
+Produce [reviewable questions and scoped checks](benchmark-drafting.md) from
+selected material. Model calls require explicit opt-in. Export only approved
+cases with independent evidence into a new suite. Edits invalidate approval.
+
 ## Suite and configuration contracts
 
 A suite declares `version: 1`, the logical `agent` key and a nonempty `cases` list.
@@ -274,12 +288,12 @@ The loader uses the Pydantic models and resolves suite defaults before execution
 | `tags` | Filter labels combined with suite defaults |
 | `repeat`, `policy` | 1–10 attempts, default 1. The default policy is `majority` |
 | `source` | Optional data source descriptor for diagnostics |
-| `reference_query` | Optional SQL, DAX or KQL metadata. v0.1 does not execute it |
+| `reference_query` | Optional SQL, DAX or KQL metadata. The CLI does not execute it |
 | `turns` | Reserved for multi-turn evaluation (R7). Prior turns trigger a validation warning and a target error at execution |
 
 | Assertion | Interpretation |
 | --- | --- |
-| `numeric` | Match a normalised number within absolute or relative tolerance. Select `any` or `first` with `pick`, or bind a value with `scope` |
+| `numeric` | Match a normalised number within absolute or relative tolerance. Select `any` or `first` with `pick`, or bind a value with `scope`. A scoped `reference` can supply the expected value |
 | `contains`, `not_contains` | Match strings with `all` or `any`, ignoring accents and case by default |
 | `regex` | Search the evaluated answer using a Python regular expression |
 | `refusal` | Identify whether the agent declined to answer |
@@ -335,9 +349,10 @@ for selecting a different configuration, preparing credentials and using the opt
 | Command | Effect |
 | --- | --- |
 | `fda-cli init [directory]` | Create a starter project in the specified or current directory |
-| `fda-cli validate [paths]` | Validate suites offline |
+| `fda-cli validate [paths]` | Validate suites offline and optionally check an approval history with `--references` |
 | `fda-cli import ground_truth.csv --agent sales` | Create a suite for review |
-| `fda-cli run --agent sales --env local` | Evaluate a published agent. Optional selection and output flags include `--tags`, `--severity`, `--baseline`, `--out` and `--details` |
+| `fda-cli benchmark draft`, `review`, `export` | Prepare and review local material, then create a suite of approved cases |
+| `fda-cli run --agent sales --env local` | Evaluate a published agent. Optional flags include `--tags`, `--severity`, `--references`, `--baseline`, `--out` and `--details` |
 | `fda-cli calibrate reviewed.yaml` | Replay fixed answers using configured judges, with aggregate and private calibration reports |
 | `fda-cli baseline update --from out/results.json` | Save the chosen reference |
 | `fda-cli report out/results.json --format md` | Render Markdown offline. Use `--format junit` for XML |
@@ -403,8 +418,6 @@ requires a new OpenSpec change. The following identifiers retain their original 
 | ID | Direction |
 | --- | --- |
 | R7, R11 | Explore multi-turn cases and checks on generated SQL, DAX or KQL when steps are available in v0.2 |
-| [R40](../openspec/changes/add-versioned-references/specs/versioned-references/spec.md) | In v0.2, evaluate [restated figures](../openspec/changes/add-versioned-references/design.md) by approval date and distinguish changes in data, stale expectations and regressions on comparable snapshots |
-| [R41](../openspec/changes/add-benchmark-drafting/specs/benchmark-drafting/spec.md) | In v0.2, [draft benchmark questions and checks](../openspec/changes/add-benchmark-drafting/design.md) from supplied business material and export only cases approved by the data owner |
 | R18, R19 | In v0.3, propose reviewable few-shot changes for SQL or KQL and verified-answer candidates for semantic models |
 | R8 | Optional native evaluation using `evaluate_data_agent`. Investigate notebook execution and available steps if this adapter is prioritised |
 | R17, R21–R23 | Optional OneLake storage, Foundry export, ASSERT and OpenTelemetry adapters, unscheduled |

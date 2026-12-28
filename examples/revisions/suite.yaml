@@ -1,0 +1,27 @@
+version: 1
+agent: sales
+cases:
+  - id: q2-revenue-latest
+    question: What is the latest approved Q2 2025 revenue in EUR?
+    severity: critical
+    expect:
+      - numeric:
+          scope: {metric: revenue, period: Q2 2025, unit: EUR}
+          abs_tol: 0.01
+          value: 10000000
+          reference: {source: finance, selection: latest}
+  - id: q2-revenue-original
+    question: What was Q2 2025 revenue in EUR as originally reported?
+    expect:
+      - numeric:
+          scope: {metric: revenue, period: Q2 2025, unit: EUR}
+          reference: {source: finance, selection: original}
+  - id: q2-revenue-july
+    question: What was Q2 2025 revenue in EUR as known on 31 July 2025?
+    expect:
+      - numeric:
+          scope: {metric: revenue, period: Q2 2025, unit: EUR}
+          reference:
+            source: finance
+            selection: as_of
+            as_of: "2025-07-31T23:59:59Z"

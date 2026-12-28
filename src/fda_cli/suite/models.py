@@ -9,9 +9,19 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 Severity = Literal["critical", "major", "minor"]
 Policy = Literal["all", "majority", "any"]
@@ -28,6 +38,45 @@ class StrictModel(BaseModel):
 
 
 Label = Annotated[str, Field(min_length=1, pattern=r"\S")]
+
+
+def _timestamp(value: object) -> datetime:
+    if isinstance(value, str):
+        try:
+            value = datetime.fromisoformat(value)
+        except ValueError:
+            raise ValueError("expected an ISO 8601 timestamp with a time zone") from None
+    if not isinstance(value, datetime) or value.tzinfo is None:
+        raise ValueError("expected an ISO 8601 timestamp with a time zone")
+    try:
+        return value.astimezone(UTC)
+    except OverflowError:
+        raise ValueError("timestamp outside supported range") from None
+
+
+Timestamp = Annotated[AwareDatetime, BeforeValidator(_timestamp)]
+
+
+class NumericReference(StrictModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "if": {"properties": {"selection": {"const": "as_of"}}},
+            "then": {"required": ["as_of"], "properties": {"as_of": {"type": "string"}}},
+            "else": {"not": {"required": ["as_of"]}},
+        }
+    )
+    source: Label
+    selection: Literal["original", "latest", "as_of"]
+    as_of: Timestamp | None = None
+
+    @model_validator(mode="after")
+    def _cutoff(self) -> NumericReference:
+        if self.selection == "as_of":
+            if self.as_of is None:
+                raise ValueError("selection as_of requires an as_of timestamp")
+        elif "as_of" in self.model_fields_set:
+            raise ValueError("as_of is only valid for selection as_of")
+        return self
 
 
 class NumericScope(StrictModel):
@@ -56,17 +105,38 @@ class NumericScope(StrictModel):
 
 
 class NumericSpec(StrictModel):
-    model_config = ConfigDict(json_schema_extra={"not": {"required": ["scope", "pick"]}})
-    value: float
+    model_config = ConfigDict(
+        json_schema_extra={
+            "not": {"required": ["scope", "pick"]},
+            "if": {"required": ["reference"]},
+            "then": {
+                "required": ["scope"],
+                "properties": {
+                    "reference": {"type": "object"},
+                    "scope": {"type": "object"},
+                    "value": {"type": "number"},
+                },
+            },
+            "else": {"required": ["value"], "properties": {"value": {"type": "number"}}},
+        }
+    )
+    value: float | None = None
     abs_tol: float | None = Field(default=None, ge=0)
     rel_tol: float | None = Field(default=None, ge=0)
     pick: Literal["any", "first"] = "any"
     scope: NumericScope | None = None
+    reference: NumericReference | None = None
 
     @model_validator(mode="after")
-    def _pick(self) -> NumericSpec:
+    def _parameters(self) -> NumericSpec:
         if self.scope and "pick" in self.model_fields_set:
             raise ValueError("numeric.scope cannot be combined with pick")
+        if "reference" in self.model_fields_set and not self.reference:
+            raise ValueError("numeric.reference requires source and selection")
+        if self.reference and not self.scope:
+            raise ValueError("numeric.reference requires numeric.scope")
+        if self.value is None and (not self.reference or "value" in self.model_fields_set):
+            raise ValueError("numeric requires a value unless a reference supplies it")
         return self
 
 

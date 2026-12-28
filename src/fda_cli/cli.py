@@ -8,6 +8,7 @@ import os
 import sys
 from collections.abc import Awaitable, Iterator, Sequence
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, TypeVar
 
@@ -74,8 +75,11 @@ def cmd_init(args: argparse.Namespace) -> int:
 
 
 def cmd_validate(args: argparse.Namespace) -> int:
+    from fda_cli.references import load_history
     from fda_cli.suite.loader import load_suites
 
+    if args.references:
+        load_history(args.references)
     cfg: Config | None = None
     config_path = Path(args.config)
     if config_path.exists():
@@ -109,14 +113,14 @@ def cmd_validate(args: argparse.Namespace) -> int:
         queries = sorted({a.kind for a in case.expect if a.kind.startswith("query_")})
         if queries:
             print(
-                f"warning: {location} the v0.1 MCP adapter skips {', '.join(queries)}. "
-                "These checks require generated query support (v0.2).",
+                f"warning: {location} the MCP adapter skips {', '.join(queries)}. "
+                "Generated query support is still pending for v0.2.",
                 file=sys.stderr,
             )
         if case.turns:
             print(
-                f"warning: {location} turns require multi-turn support (v0.2). "
-                "Remove prior turns to run this case in v0.1.",
+                f"warning: {location} multi-turn support is still pending for v0.2. "
+                "Remove prior turns to run this case.",
                 file=sys.stderr,
             )
     count = len(result.cases)
@@ -191,11 +195,12 @@ def cmd_calibrate(args: argparse.Namespace) -> int:
 
 def cmd_run(args: argparse.Namespace) -> int:
     from fda_cli.auth import make_credential
-    from fda_cli.baseline import baseline_file, classify, evaluate_gate, load_baseline
+    from fda_cli.baseline import baseline_file, evaluate_gate, load_baseline
     from fda_cli.judge_usage import JudgeFailure
     from fda_cli.metrics import judge_hash
+    from fda_cli.references import load_history
     from fda_cli.reporters import junit, markdown
-    from fda_cli.reporters.summary import case_counts, metrics_summary, percentage
+    from fda_cli.reporters.summary import case_counts, diagnostics, metrics_summary, percentage
     from fda_cli.results import JsonlWriter, RunMeta, RunResult, git_context, now_iso
     from fda_cli.runner import FatalTargetError, Runner
     from fda_cli.suite.loader import load_suites
@@ -230,6 +235,20 @@ def cmd_run(args: argparse.Namespace) -> int:
         if args.baseline
         else baseline_file(config_path.parent / cfg.baseline.path, args.agent)
     )
+    out_dir = Path(args.out)
+    if args.references or any(
+        a.numeric and a.numeric.reference for c in loaded.cases for a in c.expect
+    ):
+        inputs = {base_path, config_path, *(Path(c.suite_file) for c in loaded.cases)}
+        if args.references:
+            inputs.add(args.references)
+        for name in ("results.json", "results.jsonl", "report.md", "junit.xml"):
+            output = out_dir / name
+            if output.exists() and any(p.exists() and output.samefile(p) for p in inputs):
+                _err(
+                    "output would replace an input or baseline. Choose a different --out directory."
+                )
+                return exit_codes.CONFIG_ERROR
     try:
         baseline = load_baseline(base_path)
     except (ValueError, KeyError, TypeError, OSError):
@@ -237,6 +256,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         return exit_codes.CONFIG_ERROR
 
     try:
+        history = load_history(args.references) if args.references else None
         ctx = _evaluation_context(cfg, loaded.cases)
         judge = ctx.judge
     except (ConfigError, OSError, ValueError) as exc:
@@ -254,7 +274,6 @@ def cmd_run(args: argparse.Namespace) -> int:
             _err("cannot initialise Fabric authentication. Check auth.method and identity.")
         return exit_codes.INFRA_ERROR
 
-    out_dir = Path(args.out)
     sha, ref = git_context()
     result = RunResult(
         meta=RunMeta(
@@ -280,7 +299,10 @@ def cmd_run(args: argparse.Namespace) -> int:
         on_case_done=jsonl.write,
     )
     try:
-        result.cases = asyncio.run(_with_judge(ctx, runner.run(loaded.cases)))
+        run = runner.run(
+            loaded.cases, history=history, started_at=datetime.fromisoformat(result.meta.started_at)
+        )
+        result.cases = asyncio.run(_with_judge(ctx, run))
     except (FatalTargetError, JudgeFailure) as exc:
         _err(str(exc))
         return exit_codes.INFRA_ERROR
@@ -298,7 +320,6 @@ def cmd_run(args: argparse.Namespace) -> int:
         _err("every case failed with a target error. Inspect the private results.json.")
         return exit_codes.INFRA_ERROR
 
-    classify(result, baseline)
     gate = evaluate_gate(result, baseline, cfg.gate)
     result.gate = gate
 
@@ -309,9 +330,12 @@ def cmd_run(args: argparse.Namespace) -> int:
 
     status = "PASSED" if gate.passed else "FAILED"
     print(f"{args.agent} ({args.env}) · {case_counts(result)}")
-    print(f"Pass rate {percentage(gate.pass_rate)} · thresholds {status}")
+    print(f"Pass rate {percentage(result.pass_rate)} · thresholds {status}")
     for line in metrics_summary(result):
         print(line)
+    for case in result.cases:
+        if labels := diagnostics(case):
+            print(f"  {case.id}: {', '.join(labels)}")
     for outcome, label in (("fail", "Failed"), ("unclear", "Unclear")):
         checks = {
             v.kind
@@ -401,6 +425,8 @@ def cmd_not_yet(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    from fda_cli.benchmark import configure_benchmark
+
     def with_env_file(sp: argparse.ArgumentParser) -> None:
         sp.add_argument(
             "--env-file",
@@ -428,6 +454,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     v = sub.add_parser("validate", help="validate suites and configuration without Fabric")
     v.add_argument("paths", nargs="*", help="suite files or folders")
+    v.add_argument("--references", type=Path, help="check a local approval history file")
     with_config(v)
     v.set_defaults(func=cmd_validate)
 
@@ -443,6 +470,7 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--mode", choices=["remote", "native"], default="remote", help=argparse.SUPPRESS)
     r.add_argument("--out", default="out", help="output directory (default: out)")
     r.add_argument("--baseline", help="compare with this results.json for this run only")
+    r.add_argument("--references", type=Path, help="local approval history for numeric.reference")
     r.add_argument("--details", action="store_true", help="include answer excerpts in report.md")
     with_config(r)
     r.set_defaults(func=cmd_run)
@@ -462,6 +490,10 @@ def build_parser() -> argparse.ArgumentParser:
     i.add_argument("--agent", required=True)
     i.add_argument("--out")
     i.set_defaults(func=cmd_import)
+
+    configure_benchmark(
+        sub.add_parser("benchmark", help="draft, review and export benchmark cases")
+    )
 
     rp = sub.add_parser("report", help="render Markdown or JUnit from saved results offline")
     rp.add_argument("results")

@@ -6,19 +6,23 @@ Define questions in YAML, check analytical answers, measure how often they vary 
 a new run with one you trust. Run the CLI from your terminal against a **published agent**
 through its MCP endpoint.
 
-**v0.1.0rc2 · Release candidate.** The [service principal smoke test](docs/live-validation.md#service-principal-smoke-test-on-2026-12-27)
+**v0.2.0.dev0 · In development.** This checkout adds [benchmark drafting and review](docs/benchmark-drafting.md)
+and [versioned numeric references](docs/versioned-references.md). The data-owner
+timing pilot is still pending. The examples use fictional data.
+
+**v0.1.0rc2 · Previous release candidate.** The [service principal smoke test](docs/live-validation.md#service-principal-smoke-test-on-2026-12-27)
 passed with a client secret. The [first-run timing check](openspec/changes/add-core-evaluation/tasks.md#6-release)
 on a fresh machine is still open. Conversation support, generated-query
 checks, cross-identity comparisons and task recovery by ID are planned for
-[v0.2](docs/roadmap.md#v02--advanced-evaluation). The examples use fictional data.
+[v0.2](docs/roadmap.md#v02--advanced-evaluation).
 
 ## Install
 
-Use Python 3.11+ and pip. From the directory containing the release wheel, run
+Use Python 3.11+ and pip. From the directory containing the development wheel, run
 the following commands. The wheel includes all scorers and starter files.
 
 ```sh
-python -m pip install ./fda_cli-0.1.0rc2-py3-none-any.whl
+python -m pip install ./fda_cli-0.2.0.dev0-py3-none-any.whl
 fda-cli --version
 ```
 
@@ -86,6 +90,26 @@ cases:
     expect:
       - numeric: { value: 1234567.89, rel_tol: 0.001, scope: {unit: EUR} }
       - max_latency_s: 60
+```
+
+## Prepare and verify a benchmark
+
+Start with a [KPI and a report row](examples/benchmark/revenue.yaml). Inspect the
+draft locally and [approve verified cases before exporting](docs/benchmark-drafting.md).
+Only `--use-model` sends wording and KPI definitions to a model.
+
+```sh
+fda-cli benchmark draft examples/benchmark/revenue.yaml --out out/review.yaml
+fda-cli benchmark review out/review.yaml
+```
+
+For figures that can change after publication, add `numeric.reference` to a
+scoped check. Select `original`, `latest` or `as_of` from an independent
+[approval history](docs/versioned-references.md). Validate the example offline,
+then supply the same `--references` option to `run` with your own trusted data.
+
+```sh
+fda-cli validate --config examples/revisions/fda-cli.yaml --references examples/revisions/september.yaml
 ```
 
 ## Evaluate a published agent
@@ -156,6 +180,7 @@ fda-cli calibrate --env-file .env examples/quickstart/calibration.yaml --config 
 | `init [directory]` | Create a first suite, configuration and environment template offline |
 | `validate` | Check files offline and warn about unsupported query checks or prior turns |
 | `import` | Convert a CSV containing `question` and `expected_answer` into YAML |
+| `benchmark draft`, `review`, `export` | Propose, verify and export scoped numeric cases into a new suite |
 | `run` | Evaluate selected cases and apply configured thresholds |
 | `calibrate` | Compare judges against a local labelled file without asking Fabric |
 | `report` | Render Markdown or JUnit from saved results offline |

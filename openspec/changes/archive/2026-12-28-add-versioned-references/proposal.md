@@ -8,7 +8,7 @@ which figure was approved when the question was asked.
 
 ## What Changes
 
-For [v0.2](../../../docs/roadmap.md#v02--advanced-evaluation), propose an optional
+For [v0.2](../../../../docs/roadmap.md#v02--advanced-evaluation), propose an optional
 [versioned reference for scoped numeric checks (R40)](specs/versioned-references/spec.md).
 Select the original, latest or historical figure explicitly. Report the answer verdict,
 data revision and any stale expectation separately. Reserve agent regression labels
@@ -20,5 +20,5 @@ for comparable runs.
   source-specific read-only adapters separate from the comparison logic.
 - Extend the evidence used by R12–R15 and R24 for opted-in checks. Leave ordinary
   suites, saved baselines and the meaning of `reference_query` unchanged.
-- The [design](design.md) defines the worked example and decisions. The
-  [implementation tasks](tasks.md) remain open.
+- The [design](design.md) defines the worked example and decisions. See the
+  [implementation checklist](tasks.md) for verification.

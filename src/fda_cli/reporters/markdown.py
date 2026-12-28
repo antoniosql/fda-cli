@@ -44,7 +44,10 @@ def render(result: RunResult, gate: GateOutcome | None, *, details: bool = False
         lines.append("Threshold decision unavailable in this results file.")
     else:
         verdict = "PASSED" if gate.passed else "FAILED"
-        lines.append(f"Thresholds **{verdict}** · baseline {percentage(gate.baseline_pass_rate)}")
+        summary = f"Thresholds **{verdict}**"
+        if gate.compared_cases is None:
+            summary += f" · baseline {percentage(gate.baseline_pass_rate)}"
+        lines.append(summary)
         for reason in gate.reasons:
             lines.append(f"- **Failed** · {reason}")
         for warning in gate.warnings:

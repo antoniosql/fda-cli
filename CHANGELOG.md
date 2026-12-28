@@ -2,6 +2,17 @@
 
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and semantic versioning.
 
+## [0.2.0.dev0] - Unreleased
+
+### Added
+
+- [Versioned numeric references](docs/versioned-references.md) select approved figures
+  from a local history once per run. Reports distinguish restatements, outdated
+  expectations and regressions. Relative thresholds use comparable pairs.
+- [Benchmark drafting](docs/benchmark-drafting.md) proposes two phrasings per KPI.
+  Review each question and its evidence locally. Export approved cases into a new
+  suite. Model-generated paraphrases require `--use-model`.
+
 ## [0.1.0rc2] - 2026-12-27
 
 ### Fixed

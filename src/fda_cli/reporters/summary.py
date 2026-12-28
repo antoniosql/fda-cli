@@ -4,6 +4,20 @@ from __future__ import annotations
 
 from fda_cli.results import CaseResult, RunResult
 
+_DIAGNOSTICS = (
+    "data_change",
+    "outdated_expectation",
+    "agent_regression",
+    "missing_approval",
+    "conflicting_approvals",
+    "visibility_mismatch",
+)
+
+
+def diagnostics(case: CaseResult) -> list[str]:
+    """Only known labels are safe to share from a private results file."""
+    return [label for label in _DIAGNOSTICS if label in case.diagnostics]
+
 
 def percentage(value: float | None) -> str:
     return "n/a" if value is None else f"{value:.0%}"
@@ -20,7 +34,7 @@ def case_counts(result: RunResult) -> str:
 
 def check_summary(case: CaseResult, *, details: bool = False) -> str:
     """Raw reasons can contain extracted values, judge replies or target error text."""
-    issues = []
+    issues = diagnostics(case)
     if case.status == "incomplete":
         issues.append(f"{len(case.attempts)}/{case.repeat} attempts completed")
     for attempt in case.attempts:
@@ -51,6 +65,15 @@ def metrics_summary(result: RunResult) -> list[str]:
         f"Verdict consistency {rate(m['verdict_consistency'])} "
         f"({m['eligible_cases']}/{len(result.cases)} cases eligible)",
     ]
+    if any(ref.frozen_at for c in result.cases for ref in c.references.values()):
+        rows.append("Frozen data snapshot and reference history")
+    gate = result.gate
+    if gate and gate.compared_cases is not None:
+        rows.append(
+            f"Comparable cases {gate.compared_cases}/{len(result.cases)} · "
+            f"pass rate {percentage(gate.pass_rate)} · "
+            f"baseline {percentage(gate.baseline_pass_rate)}"
+        )
     for key, stats in sorted(m["scores"].items()):
         # A one-observation group would disclose an individual score.
         mean = rate(stats["mean"]) if stats["count"] != 1 else "private"

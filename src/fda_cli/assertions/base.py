@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from fda_cli.assertions.judge import Judge
     from fda_cli.assertions.scored import Scorer
     from fda_cli.judges.factual import Rates
+    from fda_cli.references import Selections
 
 Status = Literal["pass", "fail", "unclear", "skipped"]
 
@@ -36,6 +37,7 @@ class EvalContext:
     usage: ModelUsage = field(default_factory=ModelUsage)
     factual_rates: Rates | None = None
     limit: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(2))
+    references: Selections = field(default_factory=dict)
 
     @property
     def judge_calls(self) -> int:

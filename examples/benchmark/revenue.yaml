@@ -1,0 +1,17 @@
+# Fictitious KPI, FAQ and report extract. Keep this outside your suite directory.
+version: 1
+agent: sales
+requests:
+  - id: q2-revenue
+    definition: Net revenue is invoiced sales less discounts and returns, across all markets.
+    scope: {metric: net revenue, period: Q2 2025, unit: EUR}
+    revision: originally reported
+  - id: q2-spain
+    question: What was Spain's net revenue for Q2 2025?
+    scope: {metric: net revenue, period: Q2 2025, unit: EUR, filters: [Spain]}
+    revision: originally reported
+evidence:
+  - source: Finance Q2 report, row 7 (all markets)
+    scope: {metric: net revenue, period: Q2 2025, unit: EUR}
+    revision: originally reported
+    value: 10000000

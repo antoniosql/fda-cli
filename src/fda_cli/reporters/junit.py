@@ -5,7 +5,7 @@ from __future__ import annotations
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from fda_cli.reporters.summary import check_summary
+from fda_cli.reporters.summary import check_summary, diagnostics
 from fda_cli.results import RunResult
 
 SKIPPED = ("skipped", "not_run", "unclear", "incomplete")
@@ -29,6 +29,12 @@ def render(result: RunResult) -> str:
             name=c.id,
             time=f"{sum(latencies):.3f}",
         )
+        labels = diagnostics(c)
+        if any(ref.frozen_at for ref in c.references.values()):
+            labels.append("frozen")
+        if labels:
+            properties = ET.SubElement(tc, "properties")
+            ET.SubElement(properties, "property", name="diagnostics", value=", ".join(labels))
         if c.status == "fail":
             ET.SubElement(tc, "failure", message=check_summary(c)[:500] or "assertion failed")
         elif c.status == "error":

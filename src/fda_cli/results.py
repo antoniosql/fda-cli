@@ -12,6 +12,7 @@ from typing import Any, Literal
 
 from fda_cli import __version__
 from fda_cli.metrics import case_metrics, run_metrics
+from fda_cli.references import Evidence
 
 CaseStatus = Literal["pass", "fail", "unclear", "error", "not_run", "skipped", "incomplete"]
 SCHEMA_VERSION = 2
@@ -53,6 +54,9 @@ class CaseResult:
     advanced: bool = False
     metrics: dict[str, Any] = field(default_factory=dict)
     deltas_pp: dict[str, float] = field(default_factory=dict)
+    references: dict[str, Evidence] = field(default_factory=dict)
+    diagnostics: list[str] = field(default_factory=list)
+    comparison_exclusion: str | None = None
 
     def __post_init__(self) -> None:
         if not self.metrics:
@@ -90,6 +94,7 @@ class GateOutcome:
     warnings: list[str] = field(default_factory=list)
     pass_rate: float | None = None
     baseline_pass_rate: float | None = None
+    compared_cases: int | None = None
     regressions: list[str] = field(default_factory=list)
 
 
@@ -141,7 +146,11 @@ class RunResult:
                 )
                 for a in c.get("attempts", [])
             ]
-            cases.append(CaseResult(**{**c, "attempts": attempts}))
+            refs = c.get("references", {})
+            if not isinstance(refs, dict):
+                raise ValueError("invalid reference evidence")
+            references = {i: Evidence(**e) for i, e in refs.items()}
+            cases.append(CaseResult(**{**c, "attempts": attempts, "references": references}))
         return cls(
             meta=RunMeta(**meta),
             cases=cases,
@@ -155,7 +164,7 @@ class RunResult:
 
 
 def now_iso() -> str:
-    return datetime.now(UTC).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat()
 
 
 def git_context() -> tuple[str | None, str | None]:

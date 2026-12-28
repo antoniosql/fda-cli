@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "fda-cli"
-version = "0.1.0rc2"
+version = "0.2.0.dev0"
 description = "Test Microsoft Fabric Data Agents, measure answer stability and compare runs from the command line."
 readme = "README.md"
 license = "MIT"
@@ -64,6 +64,7 @@ include = [
   "/README.md", "/LICENSE", "/CHANGELOG.md", "/pyproject.toml", "/.env.example",
   "/docs/*.md", "/schema/*.json", "/scripts/gen_schema.py",
   "/examples/quickstart/**",
+  "/examples/benchmark/*.yaml", "/examples/revisions/*.yaml",
   "/tests/*.py", "/tests/fixtures/fabric_csv.json",
   "/tests/live/fda-cli.yaml", "/tests/live/fda_orders.csv", "/tests/live/*/*.yaml",
 ]

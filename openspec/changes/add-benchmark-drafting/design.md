@@ -19,7 +19,7 @@ The following examples use fictional data.
 
 Export the first two as distinct cases with stable IDs. The third stays outside
 the suite. If Finance later revises Q2, keep the original and latest questions
-distinct as described in [R40](../add-versioned-references/design.md).
+distinct as described in [R40](../../../docs/versioned-references.md).
 
 ## Draft, review and export
 

@@ -12,6 +12,7 @@ import re
 
 from fda_cli.assertions.base import EvalContext, Verdict, register
 from fda_cli.assertions.text import normalize
+from fda_cli.references import scope_key
 from fda_cli.suite.models import NumericScope, NumericSpec, ResolvedCase
 from fda_cli.targets.base import AgentResponse
 
@@ -139,7 +140,7 @@ def _statement(
     return "bound", value, bound_unit
 
 
-def _scoped(spec: NumericSpec, scope: NumericScope, answer: str) -> Verdict:
+def _scoped(spec: NumericSpec, scope: NumericScope, answer: str, expected: float) -> Verdict:
     unit = normalize(scope.unit) if scope.unit else None
     unit = next((name for name, aliases in _UNITS.items() if unit in aliases), unit)
     # NFKD maps nonbreaking thousands separators to ordinary spaces.
@@ -158,7 +159,7 @@ def _scoped(spec: NumericSpec, scope: NumericScope, answer: str) -> Verdict:
         )
         return Verdict("numeric", "fail", code, {**details, "reason_code": code})
     value, details["unit"] = values.pop()
-    ok = within(value, spec.value, spec.abs_tol, spec.rel_tol)
+    ok = within(value, expected, spec.abs_tol, spec.rel_tol)
     code = "matched" if ok else "value_mismatch"
     return Verdict(
         "numeric",
@@ -172,18 +173,31 @@ def _scoped(spec: NumericSpec, scope: NumericScope, answer: str) -> Verdict:
 def check_numeric(
     spec: NumericSpec, case: ResolvedCase, resp: AgentResponse, ctx: EvalContext
 ) -> Verdict:
+    if spec.reference and spec.scope:
+        evidence = ctx.references.get((spec.reference, scope_key(spec.scope)))
+        if not evidence or evidence.amount is None:
+            code = (evidence and evidence.reason) or "missing_approval"
+            return Verdict(
+                "numeric",
+                "unclear",
+                code,
+                {"scope": spec.scope.model_dump(exclude_none=True), "reason_code": code},
+            )
+        return _scoped(spec, spec.scope, resp.text, float(evidence.amount))
+    expected = spec.value
+    assert expected is not None
     if spec.scope:
-        return _scoped(spec, spec.scope, resp.text)
+        return _scoped(spec, spec.scope, resp.text, expected)
     candidates = extract_numbers(resp.text)
     if not candidates:
         return Verdict("numeric", "fail", "no number found in the answer")
     pool = candidates[:1] if spec.pick == "first" else candidates
-    closest = min(pool, key=lambda x: abs(x - spec.value))
-    if any(within(c, spec.value, spec.abs_tol, spec.rel_tol) for c in pool):
+    closest = min(pool, key=lambda x: abs(x - expected))
+    if any(within(c, expected, spec.abs_tol, spec.rel_tol) for c in pool):
         return Verdict("numeric", "pass", details={"matched": closest})
     return Verdict(
         "numeric",
         "fail",
-        f"expected {spec.value}, closest number found {closest}",
+        f"expected {expected}, closest number found {closest}",
         {"closest": closest, "found": len(candidates)},
     )

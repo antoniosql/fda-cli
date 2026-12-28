@@ -468,6 +468,69 @@
       "title": "JudgeSpec",
       "type": "object"
     },
+    "NumericReference": {
+      "additionalProperties": false,
+      "else": {
+        "not": {
+          "required": [
+            "as_of"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "selection": {
+            "const": "as_of"
+          }
+        }
+      },
+      "properties": {
+        "source": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Source",
+          "type": "string"
+        },
+        "selection": {
+          "enum": [
+            "original",
+            "latest",
+            "as_of"
+          ],
+          "title": "Selection",
+          "type": "string"
+        },
+        "as_of": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "As Of"
+        }
+      },
+      "required": [
+        "source",
+        "selection"
+      ],
+      "then": {
+        "properties": {
+          "as_of": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "as_of"
+        ]
+      },
+      "title": "NumericReference",
+      "type": "object"
+    },
     "NumericScope": {
       "additionalProperties": false,
       "anyOf": [
@@ -574,6 +637,21 @@
     },
     "NumericSpec": {
       "additionalProperties": false,
+      "else": {
+        "properties": {
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "if": {
+        "required": [
+          "reference"
+        ]
+      },
       "not": {
         "required": [
           "scope",
@@ -582,8 +660,16 @@
       },
       "properties": {
         "value": {
-          "title": "Value",
-          "type": "number"
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
         },
         "abs_tol": {
           "anyOf": [
@@ -630,11 +716,35 @@
             }
           ],
           "default": null
+        },
+        "reference": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NumericReference"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
-      "required": [
-        "value"
-      ],
+      "then": {
+        "properties": {
+          "reference": {
+            "type": "object"
+          },
+          "scope": {
+            "type": "object"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "scope"
+        ]
+      },
       "title": "NumericSpec",
       "type": "object"
     },

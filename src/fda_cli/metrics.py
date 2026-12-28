@@ -28,7 +28,7 @@ def case_hash(case: ResolvedCase) -> str:
             case.repeat,
             case.policy,
             case.turns,
-            [a.model_dump(exclude_none=True) for a in case.expect],
+            [a.model_dump(mode="json", exclude_none=True) for a in case.expect],
         ]
     )
 
