@@ -1,0 +1,23 @@
+# Use the frozen orders lab and two independently signed-in Azure CLI users.
+# Replace the fictional SQL destination before a live run. Keep the count unfiltered.
+version: 1
+environment: lab
+snapshot: orders-v1
+cases: [visible-orders, revenue-2025, spain-2025, france-orders]
+profiles:
+  reader-all:
+    agent: sales
+    visibility: all-markets
+    visible_rows: 19
+    auth: {method: cli, config_dir_env: FDA_CLI_FULL_CONFIG_DIR}
+  reader-spain:
+    agent: spain
+    visibility: spain-only
+    visible_rows: 9
+    auth: {method: cli, config_dir_env: FDA_CLI_RESTRICTED_CONFIG_DIR}
+control:
+  language: sql
+  server: example.datawarehouse.fabric.microsoft.com
+  database: Sales
+  scope: {metric: orders}
+  query: SELECT COUNT(*) FROM fda_orders

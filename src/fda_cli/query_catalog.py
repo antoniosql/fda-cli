@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -144,13 +145,22 @@ def bind_catalog(
     return catalog
 
 
+def read_query(query: Query, credential: Any, timeout_s: int) -> Decimal:
+    """Dispatch an operator-reviewed scalar read with the supplied identity."""
+    from fda_cli.fabric.rest_references import read_dax, read_kql
+    from fda_cli.fabric.sql_reference import read_sql
+
+    if isinstance(query, SQLQuery):
+        return read_sql(query, credential, timeout_s)
+    if isinstance(query, DAXQuery):
+        return read_dax(query, credential, timeout_s)
+    return read_kql(query, credential, timeout_s)
+
+
 def read_queries(
     catalog: QueryCatalog, cases: Iterable[ResolvedCase], credential: Any
 ) -> Selections:
     """Freeze each bound reference before opening the MCP session or output files."""
-    from fda_cli.fabric.rest_references import read_dax, read_kql
-    from fda_cli.fabric.sql_reference import read_sql
-
     observations: Selections = {}
     for case in cases:
         for ref, scope in query_checks(case):
@@ -158,12 +168,7 @@ def read_queries(
             if key in observations:
                 continue
             query = catalog.queries[ref.source]
-            if isinstance(query, SQLQuery):
-                amount = read_sql(query, credential, catalog.timeout_s)
-            elif isinstance(query, DAXQuery):
-                amount = read_dax(query, credential, catalog.timeout_s)
-            else:
-                amount = read_kql(query, credential, catalog.timeout_s)
+            amount = read_query(query, credential, catalog.timeout_s)
             observations[key] = Evidence(
                 source=ref.source,
                 selection=ref.selection,

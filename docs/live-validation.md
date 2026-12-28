@@ -278,6 +278,12 @@ Do not approve a baseline with incomplete or unexplained results.
 
 ## 5. Separate identities and permissions
 
+The [automated comparison](identity-comparison.md) runs all four questions
+under both identities. It requires two distinct credential configurations and
+a reviewed unfiltered count. The [lab plan](../tests/live/identities.yaml)
+uses a fictional SQL server. Replace it in a private copy before running.
+The following steps also support manual verification.
+
 Use the four `access` cases already present in A. Before testing user B, independently
 verify the restricted view at the source. Never add a Spain filter to the control query
 to simulate this check. With a Power BI semantic model, use a reader to whom the

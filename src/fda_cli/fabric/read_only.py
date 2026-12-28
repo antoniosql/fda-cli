@@ -88,3 +88,24 @@ def validate_statement(language: str, query: str) -> None:
         or not grammar.fullmatch(_shape(language, query))
     ):
         raise ValueError(_UNSUPPORTED)
+
+
+# The identity control must count the rows visible to the caller. A WHERE or
+# CALCULATE filter would let the query itself simulate a restricted identity.
+_ROW_COUNTS = {
+    "sql": re.compile(
+        rf"SELECT (?:COUNT|COUNT_BIG) \( \* \)(?: AS {_NAME})? FROM {_COLUMN}"
+        rf"(?: AS {_NAME})?(?: ;)?"
+    ),
+    "dax": re.compile(
+        rf"EVALUATE (?:ROW \( :text , COUNTROWS \( {_NAME} \) \)|\{{ COUNTROWS \( {_NAME} \) \}})"
+    ),
+    "kql": re.compile(rf"{_NAME} \| (?:COUNT|SUMMARIZE (?:{_NAME} = )?COUNT \( \))"),
+}
+
+
+def validate_row_count(language: str, query: str) -> None:
+    """Narrow an already validated R43 query to an unfiltered count (R45)."""
+    grammar = _ROW_COUNTS.get(language)
+    if not grammar or not grammar.fullmatch(_shape(language, query)):
+        raise ValueError("expected an unfiltered count of rows from one source")

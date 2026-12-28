@@ -2,7 +2,16 @@
 
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and semantic versioning.
 
-## [0.2.0.dev3] - Unreleased
+## [0.2.0.dev4] - Unreleased
+
+### Added
+
+- [Identity and row-level security comparisons](docs/identity-comparison.md).
+  Check source visibility under isolated credentials before asking identical
+  questions. Compare every attempt with its profile's expectations, keep
+  baselines separate and replay the comparison offline.
+
+## [0.2.0.dev3] - Local development build
 
 ### Added
 

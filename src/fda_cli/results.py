@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -13,7 +14,7 @@ from typing import Any, Literal
 from fda_cli import __version__
 from fda_cli.metrics import case_metrics, run_metrics
 from fda_cli.references import Evidence
-from fda_cli.suite.models import ConsistencySpec
+from fda_cli.suite.models import CASE_ID_PATTERN, ConsistencySpec
 
 CaseStatus = Literal["pass", "fail", "unclear", "error", "not_run", "skipped", "incomplete"]
 SCHEMA_VERSION = 2
@@ -74,6 +75,32 @@ class Usage:
     judge_tokens: int | None = None
 
 
+@dataclass(frozen=True)
+class AccessContext:
+    """Private identity binding and unfiltered source evidence for one profile (R45)."""
+
+    profile: str
+    visibility: str
+    snapshot: str
+    principal_hash: str
+    target_hash: str
+    control_hash: str
+    expected_rows: int
+    observed_rows: int
+
+    def __post_init__(self) -> None:
+        for label in (self.profile, self.visibility, self.snapshot):
+            if not isinstance(label, str) or not label.strip() or not label.isprintable():
+                raise ValueError("invalid access label")
+        if not re.fullmatch(CASE_ID_PATTERN, self.profile):
+            raise ValueError("invalid access profile")
+        for digest in (self.principal_hash, self.target_hash, self.control_hash):
+            if not isinstance(digest, str) or not re.fullmatch("[a-f0-9]{64}", digest):
+                raise ValueError("invalid access fingerprint")
+        if any(type(n) is not int or n < 0 for n in (self.expected_rows, self.observed_rows)):
+            raise ValueError("invalid source count")
+
+
 @dataclass
 class RunMeta:
     agent: str
@@ -87,6 +114,7 @@ class RunMeta:
     judge_hash: str | None = None
     tool_version: str = __version__
     schema_version: int = SCHEMA_VERSION
+    access: AccessContext | None = None
 
 
 @dataclass
@@ -124,7 +152,10 @@ class RunResult:
         return sum(c.status == "pass" for c in decisive) / len(decisive)
 
     def to_dict(self) -> dict[str, Any]:
-        return {**asdict(self), "metrics": self.metrics}
+        data = asdict(self)
+        if self.meta.access is None:
+            del data["meta"]["access"]
+        return {**data, "metrics": self.metrics}
 
     def write(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -137,6 +168,10 @@ class RunResult:
             meta.setdefault("judge_model", meta.pop("judge_deployment"))
         if meta["schema_version"] not in (1, SCHEMA_VERSION):
             raise ValueError("unsupported results schema")
+        if "access" in meta:
+            if meta["schema_version"] != SCHEMA_VERSION or not isinstance(meta["access"], dict):
+                raise ValueError("invalid identity results")
+            meta["access"] = AccessContext(**meta["access"])
         cases = []
         for c in data.get("cases", []):
             if not isinstance(c, dict) or not all(

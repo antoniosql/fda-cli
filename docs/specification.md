@@ -291,6 +291,13 @@ verdicts and stable observed values, the eligible counts and the affected case I
 An optional rule fails the run on a demonstrated disagreement. Keep the existing
 per-case verdicts, reference reads, budgets and baseline comparisons.
 
+**[R45 · Identity and row-level security comparisons](../openspec/specs/identity-comparison/spec.md).**
+Use a [reviewed plan](identity-comparison.md) to bind distinct credentials to
+one published target and the same questions. Match an unfiltered count at
+the source under each identity before asking the agent. Require every attempt
+to satisfy its profile's expectations. Compare numeric outcomes across profiles,
+isolate baselines and keep credentials and observations out of shared summaries.
+
 ## Suite and configuration contracts
 
 A suite declares `version: 1`, the logical `agent` key and a nonempty `cases` list.
@@ -380,6 +387,9 @@ for selecting a different configuration, preparing credentials and using the opt
 | `fda-cli import ground_truth.csv --agent sales` | Create a suite for review |
 | `fda-cli benchmark draft`, `review`, `export` | Prepare and review local material, then create a suite of approved cases |
 | `fda-cli run --agent sales --env local` | Evaluate a published agent. Optional flags include `--tags`, `--severity`, `--references`, `--reference-queries`, `--baseline`, `--out` and `--details` |
+| `fda-cli identities validate PLAN` | Check the profiles, source control and matching questions offline |
+| `fda-cli identities run PLAN --out DIR` | Run the approved control and questions under each profile within one question budget |
+| `fda-cli identities report DIR/comparison.json` | Render Markdown or `--format junit` offline |
 | `fda-cli calibrate reviewed.yaml` | Replay fixed answers using configured judges, with aggregate and private calibration reports |
 | `fda-cli baseline update --from out/results.json` | Save the chosen reference |
 | `fda-cli report out/results.json --format md` | Render Markdown offline. Use `--format junit` for XML |

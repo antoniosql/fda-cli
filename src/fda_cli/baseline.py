@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import shutil
+from dataclasses import asdict
 from pathlib import Path
 
 from fda_cli.config import GateConfig
 from fda_cli.consistency import conflicts
-from fda_cli.metrics import changes
-from fda_cli.results import CaseResult, GateOutcome, RunResult
+from fda_cli.metrics import changes, fingerprint
+from fda_cli.results import CaseResult, GateOutcome, RunMeta, RunResult
 
 FAILING = ("fail", "error")
 
@@ -78,22 +79,42 @@ def _data_changed(case: CaseResult, before: CaseResult) -> bool:
     return False
 
 
-def _versioned(current: RunResult, baseline: RunResult) -> bool:
-    return any(c.references for c in current.cases) or any(c.references for c in baseline.cases)
+def same_access(current: RunMeta, previous: RunMeta) -> bool:
+    """Keep R45 profiles and unlabelled runs in separate comparison domains."""
+    if current.access is None:
+        return previous.access is None
+    return (
+        current.access == previous.access
+        and current.access.observed_rows == current.access.expected_rows
+        and current.agent == previous.agent
+        and current.environment == previous.environment
+        and current.mode == previous.mode
+    )
+
+
+def _paired(current: RunResult, baseline: RunResult) -> bool:
+    return (
+        current.meta.access is not None
+        or any(c.references for c in current.cases)
+        or any(c.references for c in baseline.cases)
+    )
 
 
 def classify(current: RunResult, baseline: RunResult | None) -> None:
     """Set `baseline_status` on every case of `current`."""
     previous = {c.id: c for c in baseline.cases} if baseline else {}
     compatible, _ = comparable(current, baseline)
-    paired = baseline is not None and _versioned(current, baseline)
+    foreign = baseline is not None and not same_access(current.meta, baseline.meta)
+    paired = baseline is not None and _paired(current, baseline)
     for case in current.cases:
         before = previous.get(case.id)
         case.diagnostics = [
             d for d in case.diagnostics if d not in ("data_change", "agent_regression")
         ]
         case.comparison_exclusion = None
-        if paired:
+        if foreign:
+            case.comparison_exclusion = "identity context changed or missing"
+        elif paired:
             if before and _data_changed(case, before):
                 case.diagnostics.append("data_change")
             case.comparison_exclusion = (
@@ -137,6 +158,8 @@ def classify(current: RunResult, baseline: RunResult | None) -> None:
 def comparable(current: RunResult, baseline: RunResult | None) -> tuple[bool, str | None]:
     if baseline is None:
         return False, "no baseline found: only absolute rules apply"
+    if not same_access(current.meta, baseline.meta):
+        return False, "identity context changed or missing: only absolute rules apply"
     if baseline.meta.judge_hash != current.meta.judge_hash or any(
         run.meta.judge_model and not run.meta.judge_hash for run in (current, baseline)
     ):
@@ -147,7 +170,7 @@ def comparable(current: RunResult, baseline: RunResult | None) -> tuple[bool, st
         if (
             before
             and bool(case.references) == bool(before.references)
-            and (case.advanced or before.advanced)
+            and (current.meta.access is not None or case.advanced or before.advanced)
             and (not case.evaluation_hash or before.evaluation_hash != case.evaluation_hash)
         ):
             return (
@@ -190,7 +213,11 @@ def evaluate_gate(current: RunResult, baseline: RunResult | None, cfg: GateConfi
                 f"({len(case.attempts)}/{case.repeat} attempts). Increase run.max_questions."
             )
 
-    if baseline is not None and _versioned(current, baseline):
+    if (
+        baseline is not None
+        and same_access(current.meta, baseline.meta)
+        and _paired(current, baseline)
+    ):
         previous = {c.id: c for c in baseline.cases}
         pairs = [c for c in current.cases if not c.comparison_exclusion]
         out.compared_cases = len(pairs)
@@ -241,14 +268,66 @@ def baseline_file(base_dir: Path, agent: str) -> Path:
     return base_dir / f"{agent}.json"
 
 
+def access_baseline_file(base_dir: Path, meta: RunMeta) -> Path:
+    """Never use a private label, account name or source count as a path component."""
+    if meta.access is None or meta.access.observed_rows != meta.access.expected_rows:
+        raise ValueError("missing or unsuccessful source control")
+    key = fingerprint([meta.agent, meta.environment, meta.mode, asdict(meta.access)])
+    target = base_dir / "identities" / f"{key}.json"
+    if target.resolve() != base_dir.resolve() / "identities" / target.name:
+        raise ValueError("invalid identity baseline destination")
+    return target
+
+
 def load_baseline(path: Path) -> RunResult | None:
     return RunResult.read(path) if path.exists() else None
+
+
+def _complete_profile(result: RunResult) -> bool:
+    if not result.meta.finished_at or not result.gate or not result.cases:
+        return False
+    if len({c.id for c in result.cases}) != len(result.cases):
+        return False
+    for case in result.cases:
+        if (
+            case.agent != result.meta.agent
+            or case.status not in ("pass", "fail")
+            or not case.attempts
+            or len(case.attempts) != case.repeat
+        ):
+            return False
+        for attempt in case.attempts:
+            if (
+                attempt.status not in ("pass", "fail")
+                or attempt.error
+                or not isinstance(attempt.answer, str)
+                or not attempt.answer.strip()
+                or not attempt.verdicts
+                or any(v.status not in ("pass", "fail") for v in attempt.verdicts)
+            ):
+                return False
+    return True
 
 
 def update_baseline(results_file: Path, base_dir: Path) -> Path:
     """Save a user-selected run as the agent's local baseline (R14)."""
     result = RunResult.read(results_file)
-    target = baseline_file(base_dir, result.meta.agent)
+    if result.meta.access:
+        target = access_baseline_file(base_dir, result.meta)
+        if not _complete_profile(result):
+            raise ValueError("incomplete identity results")
+    else:
+        agent = result.meta.agent
+        if not agent or any(ch in agent for ch in "/\\:"):
+            raise ValueError("invalid baseline agent")
+        target = baseline_file(base_dir, agent)
+        if target.resolve() != base_dir.resolve() / target.name:
+            raise ValueError("invalid baseline destination")
+    if target.exists() and target.stat().st_nlink > 1:
+        raise ValueError("shared baseline destination")
+    previous = load_baseline(target)
+    if previous is not None and not same_access(result.meta, previous.meta):
+        raise ValueError("identity baseline mismatch")
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(results_file, target)
     return target

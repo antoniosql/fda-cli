@@ -6,7 +6,8 @@ Define questions in YAML, check analytical answers, measure how often they vary 
 a new run with one you trust. Run the CLI from your terminal against a **published agent**
 through its MCP endpoint.
 
-**v0.2.0.dev3 · In development.** This checkout adds [consistency across paraphrases and languages](docs/variant-consistency.md),
+**v0.2.0.dev4 · In development.** This checkout adds [identity and RLS comparisons](docs/identity-comparison.md),
+[consistency across paraphrases and languages](docs/variant-consistency.md),
 [dynamic SQL, DAX and KQL references](docs/dynamic-references.md),
 [analytical checks](docs/analytical-evaluation.md#check-rankings-and-table-cells),
 [benchmark drafting and review](docs/benchmark-drafting.md) and
@@ -16,7 +17,7 @@ timing pilot is still pending. The examples use fictional data.
 **v0.1.0rc2 · Previous release candidate.** The [service principal smoke test](docs/live-validation.md#service-principal-smoke-test-on-2026-12-27)
 passed with a client secret. The [first-run timing check](openspec/changes/add-core-evaluation/tasks.md#6-release)
 on a fresh machine is still open. Conversation support, generated-query
-checks, cross-identity comparisons and task recovery by ID are planned for
+checks and task recovery by ID are planned for
 [v0.2](docs/roadmap.md#v02--advanced-evaluation).
 
 ## Install
@@ -25,7 +26,7 @@ Use Python 3.11+ and pip. From the directory containing the development wheel, r
 the following commands. The wheel includes all scorers and starter files.
 
 ```sh
-python -m pip install ./fda_cli-0.2.0.dev3-py3-none-any.whl
+python -m pip install ./fda_cli-0.2.0.dev4-py3-none-any.whl
 fda-cli --version
 ```
 
@@ -136,6 +137,19 @@ Enable `gate.fail_on_inconsistent` to make a disagreement fail the run.
 fda-cli validate --config examples/consistency/fda-cli.yaml
 ```
 
+## Compare identities and row-level security
+
+Validate the [lab comparison](tests/live/identities.yaml) without signing in.
+
+```sh
+fda-cli identities validate tests/live/identities.yaml --config tests/live/fda-cli.yaml
+```
+
+The plan checks four questions under two identities. An unrestricted reader
+should see 19 orders and a Spain-only reader should see 9. Both should get
+the same Spanish revenue. See [setting up the comparison](docs/identity-comparison.md)
+to configure independent credentials, review the source count and run the test.
+
 ## Evaluate a published agent
 
 Adapt the question and expected value to a known snapshot of your data. The
@@ -210,6 +224,7 @@ fda-cli calibrate --env-file .env examples/quickstart/calibration.yaml --config 
 | `import` | Convert a CSV containing `question` and `expected_answer` into YAML |
 | `benchmark draft`, `review`, `export` | Propose, verify and export scoped numeric cases into a new suite |
 | `run` | Evaluate selected cases and apply configured thresholds |
+| `identities validate`, `run`, `report` | Compare source visibility and agent answers across isolated profiles |
 | `calibrate` | Compare judges against a local labelled file without asking Fabric |
 | `report` | Render Markdown or JUnit from saved results offline |
 | `baseline update` | Save a reviewed run as the local reference for an agent |

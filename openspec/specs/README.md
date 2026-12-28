@@ -24,6 +24,8 @@ Implemented capabilities with archived changes.
   SQL, DAX and KQL reads, private observations and comparable snapshots.
 - [Consistency across paraphrases and languages (R44)](variant-consistency/spec.md)
   covers grouped questions, verdict and value comparisons and the optional failure rule.
+- [Identity and RLS comparisons (R45)](identity-comparison/spec.md) covers
+  independent credentials, source controls, profile comparisons and separate baselines.
 
 The [core evaluation](../changes/add-core-evaluation/proposal.md),
 [metrics](../changes/add-evaluation-metrics/proposal.md) and

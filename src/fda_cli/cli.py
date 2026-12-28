@@ -268,6 +268,9 @@ def cmd_run(args: argparse.Namespace) -> int:
     except (ValueError, KeyError, TypeError, OSError):
         _err("cannot read baseline. Check the path and supply a version 1 or 2 results.json.")
         return exit_codes.CONFIG_ERROR
+    if baseline and baseline.meta.access is not None:
+        _err("this baseline belongs to an identity profile. Use identities run.")
+        return exit_codes.CONFIG_ERROR
 
     try:
         catalog = bind_catalog(args.reference_queries, loaded.cases, cfg, args.env)
@@ -446,6 +449,12 @@ def cmd_baseline_update(args: argparse.Namespace) -> int:
     return exit_codes.OK
 
 
+def cmd_identities(args: argparse.Namespace) -> int:
+    from fda_cli.identities import execute
+
+    return execute(args)
+
+
 def cmd_not_yet(args: argparse.Namespace) -> int:
     _err(f"{args.command} is unavailable in this version")
     return exit_codes.CONFIG_ERROR
@@ -508,6 +517,28 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--details", action="store_true", help="include answer excerpts in report.md")
     with_config(r)
     r.set_defaults(func=cmd_run)
+
+    identities = sub.add_parser(
+        "identities", help="compare identical questions and row visibility across identities"
+    )
+    with_env_file(identities)
+    identities.set_defaults(func=cmd_identities)
+    identity_commands = identities.add_subparsers(dest="identity_command", required=True)
+    for action, description in (
+        ("validate", "check a comparison plan and its suites offline"),
+        ("run", "run the reviewed source control and questions under each identity"),
+    ):
+        command = identity_commands.add_parser(action, help=description)
+        command.add_argument("plan", type=Path, help="reviewed identity comparison YAML")
+        with_config(command)
+        if action == "run":
+            command.add_argument(
+                "--out", type=Path, default=Path("out/identities"), help="new comparison directory"
+            )
+    replay = identity_commands.add_parser("report", help="render a saved comparison offline")
+    replay.add_argument("results", type=Path, help="private comparison.json")
+    replay.add_argument("--format", choices=["md", "junit"], default="md")
+    replay.add_argument("--out", type=Path, help="new report file (default stdout)")
 
     cal = sub.add_parser(
         "calibrate",

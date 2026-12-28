@@ -15,7 +15,7 @@ SKIPPED = ("skipped", "not_run", "unclear", "incomplete")
 def render(result: RunResult) -> str:
     suite = ET.Element(
         "testsuite",
-        name=f"fda-cli.{result.meta.agent}",
+        name="fda-cli.profile" if result.meta.access else f"fda-cli.{result.meta.agent}",
         tests=str(len(result.cases)),
         failures=str(result.count("fail")),
         errors=str(result.count("error")),
@@ -31,7 +31,7 @@ def render(result: RunResult) -> str:
         tc = ET.SubElement(
             suite,
             "testcase",
-            classname=Path(c.suite_file).stem,
+            classname="profile" if result.meta.access else Path(c.suite_file).stem,
             name=c.id,
             time=f"{sum(latencies):.3f}",
         )

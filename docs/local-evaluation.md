@@ -150,6 +150,10 @@ attempt and zero judge calls. When switching identities, use a separate
 and results. The [RC2 lab](live-validation.md#service-principal-smoke-test-on-2026-12-27)
 verified the client-secret path against a published agent.
 
+For the same questions under multiple identities, use
+[`identities run`](identity-comparison.md) to select credentials explicitly,
+check source visibility and keep each profile's baseline separate.
+
 ## Write a useful check
 
 Adapt [the suite](../examples/quickstart/tests/agents/sales/core.yaml) to your data before

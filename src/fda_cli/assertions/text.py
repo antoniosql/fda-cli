@@ -31,7 +31,11 @@ def check_contains(
 def check_not_contains(
     spec: TextSpec, case: ResolvedCase, resp: AgentResponse, ctx: EvalContext
 ) -> Verdict:
-    found = _found(spec, resp.text)
+    return check_forbidden(spec, resp.text)
+
+
+def check_forbidden(spec: TextSpec, text: str) -> Verdict:
+    found = _found(spec, text)
     present = [v for v, f in zip(spec.values, found, strict=True) if f]
     bad = bool(present) if spec.mode == "any" else all(found)
     if not bad:

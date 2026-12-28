@@ -36,7 +36,9 @@ def _table(cases: list[CaseResult], details: bool) -> list[str]:
 def render(result: RunResult, gate: GateOutcome | None, *, details: bool = False) -> str:
     m = result.meta
     lines = [
-        f"# Evaluation of `{m.agent}` · `{m.environment}`",
+        "# Identity profile evaluation"
+        if m.access
+        else f"# Evaluation of `{m.agent}` · `{m.environment}`",
         "",
         f"Pass rate **{percentage(result.pass_rate)}** · {case_counts(result)}",
         "",

@@ -54,14 +54,14 @@ The [metrics change](../openspec/changes/add-evaluation-metrics/proposal.md) and
   compatible snapshots (R43).
 - Compare [paraphrases and translations](variant-consistency.md) by verdict and
   observed value. Identify conflicting cases and optionally fail the run (R44).
+- Compare [identities and row-level visibility](identity-comparison.md) on the
+  same questions. Check source counts before opening separate sessions and
+  keep baselines isolated (R45). A successful live restricted read is still pending.
 
 **Planned**
 
 - Explore follow-up questions if the endpoint preserves
   context (R7) and generated-query checks when the execution mode exposes steps (R11).
-- Compare representative identities and row-level security contexts without mixing their
-  baselines. Automate the comparison of identical questions under distinct identities.
-  Verify a successful restricted read against the expected source-level visibility.
 - Resume long-running MCP tasks by server-issued ID after a dropped connection where
   supported. Verify that recovery does not submit the same question twice.
 - Measure response time distributions and variation across attempts.
