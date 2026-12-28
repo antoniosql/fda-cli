@@ -47,13 +47,13 @@ The [metrics change](../openspec/changes/add-evaluation-metrics/proposal.md) and
 - Test [restated quarters](versioned-references.md)
   against the original figure, the latest approved revision or the figure known at a
   specified time. Flag stale expectations separately from agent regressions (R40).
+- Check [rankings, sets and table cells](analytical-evaluation.md#check-rankings-and-table-cells),
+  numeric ranges, signed percentage changes and date intervals without a judge (R42).
 
 **Planned**
 
 - Explore read-only reference queries in SQL, DAX and KQL with explicit permissions and
   comparable data snapshots. The current `reference_query` field is metadata.
-- Extend analytical checks to ranges, percentage changes, date intervals, rankings, sets
-  and tables with values associated through row or column headers.
 - Compare paraphrases and languages. Explore follow-up questions if the endpoint preserves
   context (R7) and generated-query checks when the execution mode exposes steps (R11).
 - Compare representative identities and row-level security contexts without mixing their

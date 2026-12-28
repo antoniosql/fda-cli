@@ -72,8 +72,21 @@ def _format_error(err: dict[str, Any]) -> str:
     return f"{loc}: {err['msg']}"
 
 
+def _suite_timestamp(constructor: Any, node: Any) -> object:
+    try:
+        return constructor.construct_yaml_timestamp(node)
+    except (ValueError, OverflowError):
+        # An impossible bare YAML date would abort the entire load before field
+        # locations are available. Let Pydantic reject it at its original key.
+        return object()
+
+
 def load_file(path: Path) -> tuple[Suite | None, Any, list[Problem]]:
     yaml = YAML(typ="rt")
+    yaml.constructor.yaml_constructors = {
+        **yaml.constructor.yaml_constructors,
+        "tag:yaml.org,2002:timestamp": _suite_timestamp,
+    }
     try:
         raw = yaml.load(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError):

@@ -6,8 +6,9 @@ Define questions in YAML, check analytical answers, measure how often they vary 
 a new run with one you trust. Run the CLI from your terminal against a **published agent**
 through its MCP endpoint.
 
-**v0.2.0.dev0 · In development.** This checkout adds [benchmark drafting and review](docs/benchmark-drafting.md)
-and [versioned numeric references](docs/versioned-references.md). The data-owner
+**v0.2.0.dev1 · In development.** This checkout adds [analytical checks](docs/analytical-evaluation.md#check-rankings-and-table-cells),
+[benchmark drafting and review](docs/benchmark-drafting.md) and
+[versioned numeric references](docs/versioned-references.md). The data-owner
 timing pilot is still pending. The examples use fictional data.
 
 **v0.1.0rc2 · Previous release candidate.** The [service principal smoke test](docs/live-validation.md#service-principal-smoke-test-on-2026-12-27)
@@ -22,7 +23,7 @@ Use Python 3.11+ and pip. From the directory containing the development wheel, r
 the following commands. The wheel includes all scorers and starter files.
 
 ```sh
-python -m pip install ./fda_cli-0.2.0.dev0-py3-none-any.whl
+python -m pip install ./fda_cli-0.2.0.dev1-py3-none-any.whl
 fda-cli --version
 ```
 
@@ -163,6 +164,10 @@ ID. Set `FDA_CLI_JUDGE_API_KEY` only for bearer authentication. The CLI recognis
 Responses (`/responses`) and native Ollama chat (`/api/chat`) by URL and uses Chat
 Completions for other paths. Set `judge.protocol` explicitly for a custom gateway.
 Calibration runs independently of Fabric sign-in.
+
+Use the [analytical suite](examples/analytical/suite.yaml) to catch a ranking in the
+wrong order or an amount under the wrong year. It also checks exact sets, numeric
+ranges, percentage changes and date intervals. All six checks run without a judge.
 
 The [scoring guide](docs/analytical-evaluation.md) covers built-in rubrics for correctness
 and completeness, factual precision, recall and F1. The judge assesses the evidence and

@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import math
 import re
+from decimal import Decimal
+from typing import Literal
 
 from fda_cli.assertions.base import EvalContext, Verdict, register
 from fda_cli.assertions.text import normalize
@@ -57,16 +59,31 @@ def within(actual: float, expected: float, abs_tol: float | None, rel_tol: float
     return math.isclose(actual, expected, rel_tol=rel_tol or 0.0, abs_tol=abs_tol or 0.0)
 
 
+def analytical_within(
+    actual: float, expected: float, abs_tol: float | None, rel_tol: float | None
+) -> bool:
+    """Apply R9's tolerance rule to R42 without losing exact decimal boundaries."""
+    if abs_tol is None and rel_tol is None:
+        return within(actual, expected, None, None)
+    a, b = Decimal(str(actual)), Decimal(str(expected))
+    margin = max(Decimal(str(abs_tol or 0)), Decimal(str(rel_tol or 0)) * max(abs(a), abs(b)))
+    return abs(a - b) <= margin
+
+
 _BOUNDARY = re.compile(r"[\n;!?]+|\.(?=\s|$)")
 _PERIOD = re.compile(r"(?<![\w.,])(?:q[1-4] \d{4}|\d{4}-(?:0[1-9]|1[0-2])|\d{4})(?![.,]\d|\w)")
 _SCALE = re.compile(r"\s*(?:k|m|bn|billion|thousand|mill(?:on|ones|ions?|ard)|mil)\b")
-_UNITS = {"eur": ("eur", "€"), "usd": ("usd", "us$")}
-_AMOUNT = re.compile(r"[-+−]?\d(?:[\d.,\u00a0\u202f']*\d)?")
+UNITS = {"eur": ("eur", "€"), "usd": ("usd", "us$")}
+AMOUNT = re.compile(r"[-+−]?\d(?:[\d.,\u00a0\u202f']*\d)?")
+_NUMBER_FORMAT = re.compile(
+    r"[-+−]?(?:\d+(?:[.,]\d+)?|\d{1,3}(?:,\d{3})+(?:\.\d+)?|"
+    r"\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d{1,3}(?:['\u00a0\u202f]\d{3})+(?:[.,]\d+)?)"
+)
 
 
 def _unit(text: str, amount: re.Match[str], unit: str) -> bool:
     before, after = text[: amount.start()].rstrip(), text[amount.end() :].lstrip()
-    for alias in _UNITS.get(unit, (unit,)):
+    for alias in UNITS.get(unit, (unit,)):
         if re.search(r"(?<!\w)" + re.escape(alias) + "$", before) or re.match(
             re.escape(alias) + r"(?!\w)", after
         ):
@@ -74,17 +91,22 @@ def _unit(text: str, amount: re.Match[str], unit: str) -> bool:
     return False
 
 
-def _reading(token: str, scope: NumericScope) -> float | None:
+def read_number(token: str, locale: str | None, *, strict: bool = True) -> float | None:
+    """Return one finite reading without choosing by proximity to an expectation."""
+    if strict and not _NUMBER_FORMAT.fullmatch(token):
+        return None
     try:
         readings = _parse_token(token)
     except ValueError:
         return None
     if len(readings) == 1:
-        return readings[0]
-    if not readings or not scope.locale:
+        value = readings[0]
+    elif readings and locale:
+        decimal = "," if locale == "es-ES" else "."
+        value = readings[1 if decimal in token else 0]
+    else:
         return None
-    decimal = "," if scope.locale == "es-ES" else "."
-    return readings[1 if decimal in token else 0]
+    return value if math.isfinite(value) else None
 
 
 def _periods(text: str, scope: NumericScope, unit: str | None) -> list[re.Match[str]]:
@@ -102,26 +124,84 @@ def _periods(text: str, scope: NumericScope, unit: str | None) -> list[re.Match[
     return periods
 
 
-def _statement(
-    text: str, scope: NumericScope, unit: str | None
-) -> tuple[str, float | None, str | None]:
+def _strip_labels(text: str, scope: NumericScope, unit: str | None) -> tuple[str, str | None]:
     for label in [scope.metric, *(scope.filters or [])]:
         if label:
             text, count = re.subn(
                 r"(?<!\w)" + re.escape(normalize(label.strip())) + r"(?!\w)", " ", text
             )
             if not count:
-                return "scope_missing", None, None
+                return text, "scope_missing"
 
     periods = _periods(text, scope, unit)
     if scope.period and scope.period.lower() not in {p.group() for p in periods}:
-        return "scope_missing", None, None
+        return text, "scope_missing"
     if len({p.group() for p in periods}) > 1:
-        return "ambiguous_period", None, None
+        return text, "ambiguous_period"
     for p in reversed(periods):
         text = text[: p.start()] + " " + text[p.end() :]
 
-    amounts = list(_AMOUNT.finditer(text))
+    return text, None
+
+
+_DECREASE = re.compile(
+    r"\b(?:fell|down|drop(?:ped)?|decreas(?:e|ed)|declin(?:e|ed)|"
+    r"cayo|cayeron|caida|bajo|bajaron|bajada|descenso|descendio|disminuyo|disminuyeron|"
+    r"disminucion|reduccion|decrecio)\b"
+)
+_INCREASE = re.compile(
+    r"\b(?:rose|up|grew|increas(?:e|ed)|gain(?:ed)?|subio|subieron|subida|"
+    r"aumento|aumentaron|incremento|crecio|crecieron)\b"
+)
+
+
+def _signed_change(text: str, token: str, value: float) -> float | None:
+    if re.search(r"\b(?:not|no|never|nunca|\w+n['’]t)\b", text):
+        return None
+    down, up = _DECREASE.search(text), _INCREASE.search(text)
+    if (down and up) or (down and token.startswith("+")) or (up and token.startswith(("-", "−"))):
+        return None
+    return -abs(value) if down else value
+
+
+Reading = tuple[str, float | None, str | None]
+ReadingMode = Literal["numeric", "numeric_range", "percentage_change"]
+
+
+def _uncertain_amount(text: str, amount: re.Match[str], unit: str | None) -> bool:
+    before, after = text[: amount.start()], text[amount.end() :]
+    if re.search(
+        r"[.,+−-]$|(?:[<>≤≥]=?|\b(?:under|over|above|below|at least|at most|"
+        r"more than|less than|mas de|menos de|al menos|como maximo))\s*(?:eur|usd|us\$|€|\$)?\s*$",
+        before,
+    ):
+        return True
+    aliases = UNITS.get(unit, (unit,)) if unit else ()
+    if re.search(r"\w$", before) and not any(before.endswith(a) for a in aliases):
+        return True
+    return bool(re.match(r"\w", after)) and not any(after.startswith(a) for a in aliases)
+
+
+def normalize_amounts(text: str) -> str:
+    """Protect grouping spaces and keep leading currency signs with the number."""
+    text = normalize(re.sub(r"(?<=\d)[\u00a0\u202f](?=\d)", "'", text))
+    text = re.sub(r"([-+−])\s*(usd|eur|us\$|€|\$)\s*(?=\d)", r"\2\1", text)
+    return re.sub(r"([-+−])\s+(?=\d)", r"\1", text)
+
+
+def _statement(
+    text: str, scope: NumericScope | None, unit: str | None, mode: ReadingMode
+) -> Reading:
+    original = text
+    if scope:
+        text, problem = _strip_labels(text, scope, unit)
+        if problem:
+            return problem, None, None
+    if mode == "percentage_change" and re.search(
+        r"%\s*(?:(?:percentage\s+)?points?|puntos?|pp)\b", text
+    ):
+        return "unit_mismatch", None, None
+    amounts = list(AMOUNT.finditer(text))
     if not amounts:
         return "value_missing", None, None
     if len(amounts) > 1:
@@ -133,32 +213,55 @@ def _statement(
         return "unit_mismatch", None, None
     if _SCALE.match(text[amount.end() :]):
         return "ambiguous_scale", None, None
-    value = _reading(amount.group(), scope)
-    if value is None or not math.isfinite(value):
-        return "ambiguous_format", None, None
     bound_unit = unit or next((u for u in ("eur", "usd", "%", "$") if _unit(text, amount, u)), None)
+    if mode != "numeric" and _uncertain_amount(text, amount, bound_unit):
+        return "ambiguous_format", None, None
+    value = read_number(amount.group(), scope.locale if scope else None, strict=mode != "numeric")
+    if value is None:
+        return "ambiguous_format", None, None
+    if mode == "percentage_change":
+        value = _signed_change(original, amount.group(), value)
+        if value is None:
+            return "ambiguous_direction", None, None
     return "bound", value, bound_unit
 
 
-def _scoped(spec: NumericSpec, scope: NumericScope, answer: str, expected: float) -> Verdict:
-    unit = normalize(scope.unit) if scope.unit else None
-    unit = next((name for name, aliases in _UNITS.items() if unit in aliases), unit)
-    # NFKD maps nonbreaking thousands separators to ordinary spaces.
-    text = normalize(answer.replace("\u00a0", "'").replace("\u202f", "'"))
-    observations = [_statement(line, scope, unit) for line in _BOUNDARY.split(text) if line]
+def read_amount(
+    answer: str, scope: NumericScope | None, *, mode: ReadingMode = "numeric"
+) -> Reading:
+    """Resolve the evidence before applying a target, a range or a change threshold."""
+    unit = normalize(scope.unit) if scope and scope.unit else None
+    unit = next((name for name, aliases in UNITS.items() if unit in aliases), unit)
+    if mode == "numeric":
+        # Preserve the original R24 handling of nonbreaking spaces.
+        text = normalize(answer.replace("\u00a0", "'").replace("\u202f", "'"))
+    else:
+        text = normalize_amounts(answer)
+    observations = [_statement(line, scope, unit, mode) for line in _BOUNDARY.split(text) if line]
     values = {(v, u) for _, v, u in observations if v is not None}
     reasons = {code for code, _, _ in observations}
-    details = {"scope": scope.model_dump(exclude_none=True), "unit": unit}
     ambiguity = next((code for code, _, _ in observations if code.startswith("ambiguous")), None)
     if ambiguity or len(values) > 1:
-        code = ambiguity or "ambiguous_value"
-        return Verdict("numeric", "unclear", code, {**details, "reason_code": code})
+        return ambiguity or "ambiguous_value", None, unit
     if not values:
         code = next(
             (r for r in ("unit_mismatch", "value_missing") if r in reasons), "scope_missing"
         )
-        return Verdict("numeric", "fail", code, {**details, "reason_code": code})
-    value, details["unit"] = values.pop()
+        return code, None, unit
+    value, bound_unit = values.pop()
+    return "bound", value, bound_unit
+
+
+def _scoped(spec: NumericSpec, scope: NumericScope, answer: str, expected: float) -> Verdict:
+    code, value, unit = read_amount(answer, scope)
+    details = {"scope": scope.model_dump(exclude_none=True), "unit": unit}
+    if value is None:
+        return Verdict(
+            "numeric",
+            "unclear" if code.startswith("ambiguous") else "fail",
+            code,
+            {**details, "reason_code": code},
+        )
     ok = within(value, expected, spec.abs_tol, spec.rel_tol)
     code = "matched" if ok else "value_mismatch"
     return Verdict(

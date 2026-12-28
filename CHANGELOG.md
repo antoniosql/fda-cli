@@ -2,7 +2,16 @@
 
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and semantic versioning.
 
-## [0.2.0.dev0] - Unreleased
+## [0.2.0.dev1] - Unreleased
+
+### Added
+
+- Six [deterministic analytical checks](docs/analytical-evaluation.md#check-rankings-and-table-cells)
+  cover ordered rankings, exact sets, Markdown table cells, inclusive numeric ranges,
+  signed percentage changes and ISO date intervals. The [example suite](examples/analytical/suite.yaml)
+  exercises all six. Extracted evidence stays in private results.
+
+## [0.2.0.dev0] - Local development build
 
 ### Added
 

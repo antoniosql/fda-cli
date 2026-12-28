@@ -3,17 +3,11 @@
 from __future__ import annotations
 
 import re
-import unicodedata
 
 from fda_cli.assertions.base import EvalContext, Verdict, register
+from fda_cli.normalization import normalize as normalize
 from fda_cli.suite.models import RegexSpec, ResolvedCase, TextSpec
 from fda_cli.targets.base import AgentResponse
-
-
-def normalize(text: str, case_sensitive: bool = False) -> str:
-    decomposed = unicodedata.normalize("NFKD", text)
-    stripped = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
-    return stripped if case_sensitive else stripped.casefold()
 
 
 def _found(spec: TextSpec, haystack: str) -> list[bool]:

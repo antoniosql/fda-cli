@@ -17,6 +17,61 @@
           ],
           "default": null
         },
+        "ranking": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RankingSpec"
+            },
+            {
+              "items": {
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array",
+              "uniqueItems": true
+            }
+          ],
+          "default": null
+        },
+        "set": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SetSpec"
+            },
+            {
+              "items": {
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            }
+          ],
+          "default": null
+        },
+        "table_cell": {
+          "$ref": "#/$defs/TableCellSpec",
+          "default": null,
+          "title": "Table Cell"
+        },
+        "numeric_range": {
+          "$ref": "#/$defs/NumericRangeSpec",
+          "default": null,
+          "title": "Numeric Range"
+        },
+        "percentage_change": {
+          "$ref": "#/$defs/PercentageChangeSpec",
+          "default": null,
+          "title": "Percentage Change"
+        },
+        "date_interval": {
+          "$ref": "#/$defs/DateIntervalSpec",
+          "default": null,
+          "title": "Date Interval"
+        },
         "contains": {
           "anyOf": [
             {
@@ -327,6 +382,27 @@
       "title": "Case",
       "type": "object"
     },
+    "DateIntervalSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        },
+        "end": {
+          "format": "date",
+          "title": "End",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "title": "DateIntervalSpec",
+      "type": "object"
+    },
     "Defaults": {
       "additionalProperties": false,
       "properties": {
@@ -466,6 +542,36 @@
         "expected_answer"
       ],
       "title": "JudgeSpec",
+      "type": "object"
+    },
+    "NumericRangeSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "min": {
+          "title": "Min",
+          "type": "number"
+        },
+        "max": {
+          "title": "Max",
+          "type": "number"
+        },
+        "scope": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NumericScope"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "min",
+        "max"
+      ],
+      "title": "NumericRangeSpec",
       "type": "object"
     },
     "NumericReference": {
@@ -748,6 +854,150 @@
       "title": "NumericSpec",
       "type": "object"
     },
+    "PercentageChangeSpec": {
+      "additionalProperties": false,
+      "else": {
+        "properties": {
+          "from_value": {
+            "type": "number"
+          },
+          "to_value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "from_value",
+          "to_value"
+        ]
+      },
+      "if": {
+        "required": [
+          "value"
+        ]
+      },
+      "properties": {
+        "abs_tol": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Abs Tol"
+        },
+        "rel_tol": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rel Tol"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        },
+        "from_value": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "From Value"
+        },
+        "to_value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To Value"
+        },
+        "scope": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NumericScope"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "then": {
+        "properties": {
+          "value": {
+            "type": "number"
+          },
+          "from_value": false,
+          "to_value": false
+        }
+      },
+      "title": "PercentageChangeSpec",
+      "type": "object"
+    },
+    "RankingSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "values": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Values",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "column": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Column"
+        }
+      },
+      "required": [
+        "values"
+      ],
+      "title": "RankingSpec",
+      "type": "object"
+    },
     "RegexSpec": {
       "additionalProperties": false,
       "properties": {
@@ -761,6 +1011,137 @@
         "pattern"
       ],
       "title": "RegexSpec",
+      "type": "object"
+    },
+    "SetSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "values": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Values",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "column": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Column"
+        }
+      },
+      "required": [
+        "values"
+      ],
+      "title": "SetSpec",
+      "type": "object"
+    },
+    "TableCellSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "abs_tol": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Abs Tol"
+        },
+        "rel_tol": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rel Tol"
+        },
+        "row": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Row",
+          "type": "string"
+        },
+        "column": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Column",
+          "type": "string"
+        },
+        "row_header": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Row Header"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "pattern": "^\\S+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        },
+        "locale": {
+          "anyOf": [
+            {
+              "enum": [
+                "es-ES",
+                "en-US"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Locale"
+        }
+      },
+      "required": [
+        "row",
+        "column",
+        "value"
+      ],
+      "title": "TableCellSpec",
       "type": "object"
     },
     "TextSpec": {

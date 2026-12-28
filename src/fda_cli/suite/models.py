@@ -7,9 +7,11 @@ when all its assertions pass. `schema/suite.v1.json` is generated from these mod
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+from decimal import Decimal
 from typing import Annotated, Any, Literal
 
 from pydantic import (
@@ -22,6 +24,9 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+from pydantic.json_schema import SkipJsonSchema
+
+from fda_cli.normalization import label_key
 
 Severity = Literal["critical", "major", "minor"]
 Policy = Literal["all", "majority", "any"]
@@ -140,6 +145,136 @@ class NumericSpec(StrictModel):
         return self
 
 
+class AnalyticalSpec(StrictModel):
+    """R42 checks have private evidence and require compatible evaluation hashes."""
+
+
+def _label(text: str) -> str:
+    if not label_key(text):
+        raise ValueError("expected a non-blank label")
+    return text
+
+
+AnalyticalLabel = Annotated[Label, AfterValidator(_label)]
+SetValues = Annotated[list[AnalyticalLabel], Field(json_schema_extra={"uniqueItems": True})]
+RankingValues = Annotated[SetValues, Field(min_length=1)]
+Number = Annotated[float, Field(strict=True, allow_inf_nan=False)]
+Tolerance = Annotated[Number, Field(ge=0)]
+
+
+class SetSpec(AnalyticalSpec):
+    values: SetValues
+    column: AnalyticalLabel | None = None
+
+    @field_validator("values")
+    @classmethod
+    def _distinct(cls, values: list[str]) -> list[str]:
+        if len({label_key(v) for v in values}) != len(values):
+            raise ValueError("expected distinct labels")
+        return values
+
+
+class RankingSpec(SetSpec):
+    values: RankingValues
+
+
+class _Tolerances(AnalyticalSpec):
+    abs_tol: Tolerance | None = None
+    rel_tol: Tolerance | None = None
+
+
+class TableCellSpec(_Tolerances):
+    row: AnalyticalLabel
+    column: AnalyticalLabel
+    row_header: AnalyticalLabel | None = None
+    value: Number
+    unit: str | None = Field(default=None, pattern=r"^\S+$")
+    locale: Literal["es-ES", "en-US"] | None = None
+
+    @model_validator(mode="after")
+    def _columns(self) -> TableCellSpec:
+        if self.row_header and label_key(self.row_header) == label_key(self.column):
+            raise ValueError("row_header and column must be distinct")
+        return self
+
+
+class NumericRangeSpec(AnalyticalSpec):
+    min: Number
+    max: Number
+    scope: NumericScope | None = None
+
+    @model_validator(mode="after")
+    def _bounds(self) -> NumericRangeSpec:
+        if self.min > self.max:
+            raise ValueError("min must be less than or equal to max")
+        return self
+
+
+class PercentageChangeSpec(_Tolerances):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "if": {"required": ["value"]},
+            "then": {
+                "properties": {"value": {"type": "number"}, "from_value": False, "to_value": False},
+            },
+            "else": {
+                "required": ["from_value", "to_value"],
+                "properties": {"from_value": {"type": "number"}, "to_value": {"type": "number"}},
+            },
+        }
+    )
+    value: Number | None = None
+    from_value: Annotated[Number, Field(gt=0)] | None = None
+    to_value: Number | None = None
+    scope: NumericScope | None = None
+
+    @model_validator(mode="after")
+    def _basis(self) -> PercentageChangeSpec:
+        fields = self.model_fields_set & {"value", "from_value", "to_value"}
+        if not (
+            (fields == {"value"} and self.value is not None)
+            or (
+                fields == {"from_value", "to_value"}
+                and self.from_value is not None
+                and self.to_value is not None
+            )
+        ):
+            raise ValueError("provide either value or both from_value and to_value")
+        if self.scope and self.scope.unit not in (None, "%"):
+            raise ValueError("percentage_change requires a percent unit")
+        if not math.isfinite(self.expected):
+            raise ValueError("percentage change outside supported range")
+        return self
+
+    @property
+    def expected(self) -> float:
+        if self.value is not None:
+            return self.value
+        assert self.from_value is not None and self.to_value is not None
+        start, end = Decimal(str(self.from_value)), Decimal(str(self.to_value))
+        return float(100 * (end - start) / start)
+
+
+class DateIntervalSpec(AnalyticalSpec):
+    start: date
+    end: date
+
+    @field_validator("start", "end", mode="before")
+    @classmethod
+    def _date(cls, v: object) -> date:
+        if type(v) is date:
+            return v
+        if isinstance(v, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", v):
+            return date.fromisoformat(v)
+        raise ValueError("expected an ISO date (YYYY-MM-DD)")
+
+    @model_validator(mode="after")
+    def _order(self) -> DateIntervalSpec:
+        if self.start > self.end:
+            raise ValueError("start must be on or before end")
+        return self
+
+
 class TextSpec(StrictModel):
     values: list[str] = Field(min_length=1)
     mode: Literal["all", "any"] = "all"
@@ -224,6 +359,12 @@ def _text_shorthand(value: Any) -> Any:
 
 ASSERTION_KINDS = (
     "numeric",
+    "ranking",
+    "set",
+    "table_cell",
+    "numeric_range",
+    "percentage_change",
+    "date_interval",
     "contains",
     "not_contains",
     "regex",
@@ -238,6 +379,12 @@ ASSERTION_KINDS = (
 
 AssertionKind = Literal[
     "numeric",
+    "ranking",
+    "set",
+    "table_cell",
+    "numeric_range",
+    "percentage_change",
+    "date_interval",
     "contains",
     "not_contains",
     "regex",
@@ -261,6 +408,12 @@ class AssertionSpec(StrictModel):
     )
 
     numeric: NumericSpec | None = None
+    ranking: RankingSpec | None = None
+    set: SetSpec | None = None
+    table_cell: TableCellSpec | SkipJsonSchema[None] = None
+    numeric_range: NumericRangeSpec | SkipJsonSchema[None] = None
+    percentage_change: PercentageChangeSpec | SkipJsonSchema[None] = None
+    date_interval: DateIntervalSpec | SkipJsonSchema[None] = None
     contains: TextSpec | None = None
     not_contains: TextSpec | None = None
     regex: RegexSpec | None = None
@@ -271,6 +424,16 @@ class AssertionSpec(StrictModel):
     factual_correctness: FactualSpec | None = None
     query_contains: TextSpec | None = None  # v0.2: needs generated query (steps)
     query_not_contains: TextSpec | None = None  # v0.2
+
+    @field_validator("ranking", mode="before", json_schema_input_type=RankingSpec | RankingValues)
+    @classmethod
+    def _ranking_shorthand(cls, v: Any) -> Any:
+        return {"values": v} if isinstance(v, list) else v
+
+    @field_validator("set", mode="before", json_schema_input_type=SetSpec | SetValues)
+    @classmethod
+    def _set_shorthand(cls, v: Any) -> Any:
+        return {"values": v} if isinstance(v, list) else v
 
     @field_validator("numeric", mode="before", json_schema_input_type=NumericSpec | float)
     @classmethod
@@ -298,10 +461,10 @@ class AssertionSpec(StrictModel):
 
     @model_validator(mode="after")
     def _exactly_one(self) -> AssertionSpec:
-        set_fields = [k for k in ASSERTION_KINDS if getattr(self, k) is not None]
-        if len(set_fields) != 1:
+        keys = self.model_fields_set
+        if len(keys) != 1 or getattr(self, next(iter(keys))) is None:
             raise ValueError(
-                f"an assertion must have exactly one key, got {len(set_fields)}: {set_fields}"
+                f"an assertion must have exactly one key with a value, got {sorted(keys)}"
             )
         return self
 

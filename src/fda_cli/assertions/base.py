@@ -10,7 +10,7 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Literal
 
 from fda_cli.judge_usage import ModelUsage, current_usage
-from fda_cli.suite.models import ResolvedCase, ScoreSpec
+from fda_cli.suite.models import AnalyticalSpec, ResolvedCase, ScoreSpec
 from fda_cli.targets.base import AgentResponse
 
 if TYPE_CHECKING:
@@ -28,6 +28,14 @@ class Verdict:
     status: Status
     reason: str = ""
     details: Mapping[str, Any] = field(default_factory=dict)
+
+
+def analytical_verdict(kind: str, code: str, **details: object) -> Verdict:
+    """Keep R42 reason codes independent of the private parsed evidence."""
+    status: Status = "pass" if code == "matched" else "fail"
+    if code.startswith("ambiguous_"):
+        status = "unclear"
+    return Verdict(kind, status, code, {"reason_code": code, **details})
 
 
 @dataclass
@@ -77,7 +85,7 @@ async def evaluate(case: ResolvedCase, resp: AgentResponse, ctx: EvalContext) ->
             continue
         out = checker(spec.params, case, resp, ctx)
         if not inspect.isawaitable(out):
-            if spec.numeric and spec.numeric.scope:
+            if isinstance(spec.params, AnalyticalSpec) or (spec.numeric and spec.numeric.scope):
                 out = replace(out, details={**out.details, "index": index})
             verdicts[index] = out
             continue

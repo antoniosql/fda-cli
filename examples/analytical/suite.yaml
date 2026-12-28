@@ -1,0 +1,29 @@
+# Fictional sales data. See docs/analytical-evaluation.md for sample answers.
+version: 1
+agent: sales
+cases:
+  - id: top-markets
+    question: >-
+      Rank the two leading markets by 2025 revenue, highest first.
+      Return one Markdown table with headers Market, 2024 and 2025.
+      Give revenue in EUR without currency symbols.
+    expect:
+      - ranking: {column: Market, values: [Spain, France]}
+      - set: {column: Market, values: [France, Spain]}
+      - table_cell: {row_header: Market, row: Spain, column: "2025", value: 720.50, abs_tol: 0.01}
+  - id: spain-revenue
+    question: >-
+      What was revenue in Spain in 2025? Include the metric, market, year and EUR in one sentence.
+    expect:
+      - numeric_range:
+          min: 720
+          max: 721
+          scope: {metric: revenue, filters: [Spain], period: "2025", unit: EUR}
+  - id: orders-change
+    question: How did the number of online orders change in March? Give only the signed percentage.
+    expect:
+      - percentage_change: {from_value: 80, to_value: 60, abs_tol: 0.1}
+  - id: campaign-dates
+    question: When did the spring campaign run? Give the interval as YYYY-MM-DD to YYYY-MM-DD.
+    expect:
+      - date_interval: {start: "2024-02-29", end: "2024-03-31"}

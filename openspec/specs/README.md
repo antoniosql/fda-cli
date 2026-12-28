@@ -16,6 +16,11 @@ Implemented capabilities with archived changes.
   application authentication and missing credential handling.
 - [Local project setup (R39)](local-project/spec.md) covers the offline starter
   project and conflict handling.
+- [Versioned numeric references (R40)](versioned-references/spec.md) selects
+  approved figures and identifies comparisons affected by revised data.
+- [Analytical checks (R42)](analytical-checks/spec.md) covers rankings, sets,
+  table cells, numeric ranges, percentage changes and calendar intervals.
 
-The [core evaluation](../changes/add-core-evaluation/proposal.md) and
-[metrics](../changes/add-evaluation-metrics/proposal.md) changes are still active.
+The [core evaluation](../changes/add-core-evaluation/proposal.md),
+[metrics](../changes/add-evaluation-metrics/proposal.md) and
+[benchmark drafting](../changes/add-benchmark-drafting/proposal.md) changes are still active.

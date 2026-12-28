@@ -271,6 +271,12 @@ Produce [reviewable questions and scoped checks](benchmark-drafting.md) from
 selected material. Model calls require explicit opt-in. Export only approved
 cases with independent evidence into a new suite. Edits invalidate approval.
 
+**[R42 · Analytical checks](../openspec/specs/analytical-checks/spec.md).**
+Evaluate [structured answers](analytical-evaluation.md#check-rankings-and-table-cells)
+locally. Select evidence by labels and format before comparing with the expected value.
+Missing or mismatched evidence fails. Ambiguous readings are `unclear`. Keep extracted
+values private and require compatible checks for relative thresholds and metric deltas.
+
 ## Suite and configuration contracts
 
 A suite declares `version: 1`, the logical `agent` key and a nonempty `cases` list.
@@ -294,6 +300,11 @@ The loader uses the Pydantic models and resolves suite defaults before execution
 | Assertion | Interpretation |
 | --- | --- |
 | `numeric` | Match a normalised number within absolute or relative tolerance. Select `any` or `first` with `pick`, or bind a value with `scope`. A scoped `reference` can supply the expected value |
+| `ranking`, `set` | Match the exact distinct labels in a list or named table column. Only `ranking` requires the expected order |
+| `table_cell` | Compare a number where a row label and column header intersect in a Markdown table |
+| `numeric_range` | Require one amount within inclusive bounds, optionally with `scope` |
+| `percentage_change` | Check a signed percentage against a direct value or a change calculated from two figures |
+| `date_interval` | Require one explicit interval with the exact start and end dates in ISO format |
 | `contains`, `not_contains` | Match strings with `all` or `any`, ignoring accents and case by default |
 | `regex` | Search the evaluated answer using a Python regular expression |
 | `refusal` | Identify whether the agent declined to answer |

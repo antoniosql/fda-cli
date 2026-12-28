@@ -12,7 +12,7 @@ from fda_cli.assertions.numeric import within
 from fda_cli.metrics import case_hash
 from fda_cli.references import History, freeze_references, scope_key
 from fda_cli.results import Attempt, CaseResult, CaseStatus, VerdictRecord
-from fda_cli.suite.models import Policy, ResolvedCase
+from fda_cli.suite.models import AnalyticalSpec, Policy, ResolvedCase, ScoreSpec
 from fda_cli.targets.base import Target, TargetError
 
 
@@ -118,7 +118,7 @@ class Runner:
             repeat=case.repeat,
             evaluation_hash=case_hash(case),
             advanced=any(
-                a.geval or a.factual_correctness or (a.numeric and a.numeric.scope)
+                isinstance(a.params, AnalyticalSpec | ScoreSpec) or (a.numeric and a.numeric.scope)
                 for a in case.expect
             ),
             status=(

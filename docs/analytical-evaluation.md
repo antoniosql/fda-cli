@@ -48,6 +48,86 @@ takes place. With `scope.locale: es-ES`, `1.234` means 1234. With `en-US`, it me
 1.234. Without a locale the scoped reading is unclear. Use `abs_tol` or `rel_tol` as
 usual. Omit `scope` to keep the original `pick: first` or `pick: any` behaviour.
 
+## Check rankings and table cells
+
+The [fictional sales suite](../examples/analytical/suite.yaml) uses six local checks.
+Run `fda-cli validate examples/analytical/suite.yaml` from the source directory to
+check the YAML offline. The first question asks for the two leading markets by
+2025 revenue, highest first. This answer passes all three assertions.
+
+| Market | 2024 | 2025 |
+| --- | ---: | ---: |
+| Spain | 600.00 | 720.50 |
+| France | 610.00 | 650.00 |
+
+```yaml
+expect:
+  - ranking: {column: Market, values: [Spain, France]}
+  - set: {column: Market, values: [France, Spain]}
+  - table_cell: {row_header: Market, row: Spain, column: "2025", value: 720.50, abs_tol: 0.01}
+```
+
+| Edit to the answer | Ranking | Set | Cell |
+| --- | --- | --- | --- |
+| Move France above Spain | Fail | Pass | Pass |
+| Swap only the year headers | Pass | Pass | Fail |
+| Repeat the Spain row | Fail | Fail | Unclear |
+
+Use `ranking` to check every label in order and `set` when order is immaterial.
+Both reject extra, missing or repeated members. Without a table, write
+`ranking: [Spain, France]` or `set: [France, Spain]`. Ask for a bulleted list,
+consecutive ranks starting at 1, a single comma-separated line or a JSON array
+of strings. Only an explicit `[]` satisfies `set: []`. Multiple possible lists
+give `unclear`.
+
+Tables need pipe-separated headers and a Markdown separator row. `row_header`
+names the column containing the row labels and defaults to the first column.
+Quote numeric labels such as `"2025"`. Labels match in full, ignoring case,
+accents, surrounding Markdown emphasis and whitespace differences. Duplicate
+selected headers, multiple matching rows or tables, inconsistent widths and
+multiple amounts in a cell give `unclear`. A missing row or column fails.
+
+For `table_cell`, use `locale: es-ES` or `locale: en-US` to resolve ambiguous
+separators. A required `unit` must appear with the amount in the cell. If the
+unit appears only in the header, use the whole header as `column`, for example
+`"Revenue (EUR)"`. Use `abs_tol` or `rel_tol` as for `numeric`.
+
+## Check ranges, changes and dates
+
+Each remaining question in the example checks a separate answer.
+
+| Check | Passing answer | What it verifies |
+| --- | --- | --- |
+| `numeric_range` | Revenue in Spain in 2025 was EUR 720.50. | One amount from 720 through 721, including both endpoints |
+| `percentage_change` | −25% | A fall from 80 to 60, within 0.1 percentage points |
+| `date_interval` | 2024-02-29 to 2024-03-31 | Both exact calendar dates in order |
+
+```yaml
+# Each item belongs in the corresponding case's expect list.
+- numeric_range:
+    min: 720
+    max: 721
+    scope: {metric: revenue, filters: [Spain], period: "2025", unit: EUR}
+- percentage_change: {from_value: 80, to_value: 60, abs_tol: 0.1}
+- date_interval: {start: "2024-02-29", end: "2024-03-31"}
+```
+
+Ranges and percentage changes accept the same optional `scope` as a scoped number.
+Conflicting amounts or unresolved separators give `unclear`. For a percentage,
+supply either `value: -25` or a positive `from_value` and a `to_value`. The CLI
+calculates `100 * (to_value - from_value) / from_value`. Use `abs_tol` in
+percentage points or `rel_tol` as a ratio. The answer must include `%`.
+Prefer explicit signs. Common phrases such as “fell by 25%” and “bajó un 25 %”
+also count as decreases. Negated or conflicting directions give `unclear`.
+
+Ask for one date interval on one line. Use `YYYY-MM-DD` dates joined by a dash
+or a connector such as `to`, `through` or `al`. The forms `between … and …` and
+`entre … y …` also work. Two unrelated dates fail. Multiple intervals give `unclear`.
+
+Inspect reason codes and extracted evidence in the private JSON or JSONL results.
+When a check changes, the CLI warns and skips relative thresholds and metric
+deltas for the affected comparison. Absolute rules still apply.
+
 ## Score an explanation
 
 ```yaml
