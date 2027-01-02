@@ -57,9 +57,9 @@ The [metrics change](../openspec/changes/add-evaluation-metrics/proposal.md) and
   specified time. Flag stale expectations separately from agent regressions (R40).
 - Check [rankings, sets and table cells](analytical-evaluation.md#check-rankings-and-table-cells),
   numeric ranges, signed percentage changes and date intervals without a judge (R42).
-- Read [dynamic references from SQL, DAX and KQL](dynamic-references.md) for scoped
-  numeric checks. Reuse each observation across attempts and compare only
-  compatible snapshots (R43).
+- Run [reviewed SQL, DAX and KQL queries](dynamic-references.md) independently of
+  the agent before asking it a question. Check each attempt against the same
+  numeric result without a judge and compare only compatible snapshots (R43).
 - Compare [paraphrases and translations](variant-consistency.md) by verdict and
   observed value. Identify conflicting cases and optionally fail the run (R44).
 - Compare [identities and row-level visibility](identity-comparison.md) on the
@@ -70,6 +70,19 @@ The [metrics change](../openspec/changes/add-evaluation-metrics/proposal.md) and
 - [Resume accepted MCP tasks](performance-and-recovery.md#recover-an-interrupted-task)
   after a dropped connection (R47). Local tests verify a single submission.
   Check task support on a published Fabric endpoint when available.
+
+**Planned for v0.2**
+
+- Add a `clarification` assertion for deliberately ambiguous questions (R48).
+  Let the case author choose whether the agent must ask for clarification
+  before giving a figure or may proceed with an explicit assumption. Cover
+  fiscal versus calendar periods and competing definitions of a metric.
+  Fail answers that silently choose an interpretation.
+
+**Clarification example.** For “What was revenue last quarter?”, pass “Do you mean
+the fiscal or calendar quarter?” Accept “Assuming you mean the calendar quarter,
+revenue was €2M” only when the case allows it. Fail “Revenue was €2M. Would you
+like a breakdown?” because the follow-up leaves the period unresolved.
 
 **Benchmark preparation.** Start with a revenue KPI and a report export. Review
 two proposed phrasings and a question missing an approved figure. Export the
